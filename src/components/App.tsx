@@ -24,6 +24,7 @@ export default function App() {
   const t = DICT[lang];
   const [phase, setPhase] = useState<Phase>("intro");
   const [pct, setPct] = useState(0);
+  const [modelReady, setModelReady] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [gain, setGain] = useState(0); // dB
   const [asrLang, setAsrLang] = useState<AsrLang>("japanese");
@@ -67,7 +68,7 @@ export default function App() {
 
   const onChunk = useCallback((audio: Float32Array, db: number) => {
     const a = asr.current;
-    if (!a || a.busy) return; // drop: never queue up work on a slow device
+    if (!a || !a.ready || a.busy) return; // drop: never queue up work on a slow device (or before the model is in)
     const end = now();
     const start = Math.max(0, end - CHUNK_S);
     const l = asrLangRef.current;
@@ -105,6 +106,27 @@ export default function App() {
     wake.current = null;
   }, []);
 
+  // Start at once with the small model, then move to the larger GPU model in the background where WebGPU exists.
+  const better = useRef<Asr | null>(null);
+  const upgrade = useCallback(() => {
+    if (better.current) return;
+    const b = new Asr(() => {});
+    better.current = b;
+    b.load("best")
+      .then((ok) => {
+        if (!ok) return b.dispose();
+        const swap = () => {
+          const old = asr.current;
+          if (old && old.busy) return void setTimeout(swap, 200); // let the running chunk finish
+          asr.current = b;
+          old?.dispose();
+          if (b.info) setModelName(`${b.info.model} · GPU`);
+        };
+        swap();
+      })
+      .catch(() => b.dispose());
+  }, []);
+
   const begin = useCallback(async () => {
     setErr(null);
     // the microphone first, while we are still inside the tap (iOS only starts audio from a gesture)
@@ -116,21 +138,25 @@ export default function App() {
       setErr(t.micDenied);
       return;
     }
-    try {
-      if (!asr.current) {
-        setPhase("loading");
-        const a = new Asr(setPct);
-        asr.current = a;
-        await a.load();
-        if (a.info) setModelName(`${a.info.model}${a.info.device === "webgpu" ? " · GPU" : ""}`);
-      }
-    } catch {
-      stopListening();
-      asr.current?.dispose();
-      asr.current = null;
-      setErr(t.failed);
-      setPhase("error");
-      return;
+    // Go live at once; the small model loads while the microphone is already running.
+    if (!asr.current) {
+      const a = new Asr(setPct);
+      asr.current = a;
+      setPct(0);
+      setModelReady(false);
+      a.load("fast")
+        .then(() => {
+          setModelReady(true);
+          if (a.info) setModelName(a.info.model);
+          upgrade();
+        })
+        .catch(() => {
+          stopListening();
+          a.dispose();
+          if (asr.current === a) asr.current = null;
+          setErr(t.failed);
+          setPhase("error");
+        });
     }
     t0.current = performance.now();
     setPhase("live");
@@ -195,6 +221,7 @@ export default function App() {
     return () => {
       stopListening();
       asr.current?.dispose();
+      if (better.current !== asr.current) better.current?.dispose();
       mt.current?.dispose();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -255,7 +282,7 @@ export default function App() {
                 </span>
               ) : phase === "live" ? (
                 <span className="cap idle">
-                  <span className="line">{t.listening}</span>
+                  <span className="line">{modelReady ? t.listening : pct && pct < 99 ? t.loading(pct) : t.preparing}</span>
                 </span>
               ) : null}
             </div>
@@ -265,7 +292,7 @@ export default function App() {
             <span className="liveTxt">{phase === "live" ? t.live : ""}</span>
             <span className="time">{clock(elapsed)}</span>
             <span className="cc">CC</span>
-            <span className="busy">{busy ? t.thinking : lastMs != null ? t.took((lastMs / 1000).toFixed(1)) : ""}</span>
+            <span className="busy">{!modelReady && phase === "live" ? (pct && pct < 99 ? `${pct}%` : t.preparing) : busy ? t.thinking : lastMs != null ? t.took((lastMs / 1000).toFixed(1)) : ""}</span>
             <span className="model">{modelName} · {asrLang === "japanese" ? "ja" : "en"}</span>
           </div>
         </section>

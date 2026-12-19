@@ -1,11 +1,11 @@
 /* Speech recognition worker (module). Runs Whisper entirely in the browser.
- * Messages in:  { type: "load", lib, wasm }
+ * Messages in:  { type: "load", lib, wasm, tier: "fast" | "best" }
  *               { type: "run", id, audio: Float32Array (16 kHz mono), lang }
- * Messages out: { type: "progress", file, loaded, total } · { type: "ready", device, model }
+ * Messages out: { type: "progress", file, loaded, total } · { type: "ready", device, model } · { type: "unavailable" }
  *               { type: "text", id, text, ms } · { type: "error", id?, error }
  *
- * With WebGPU (recent iPhone / Chrome) a larger model runs on the GPU: whisper-base, faster and more accurate than
- * whisper-tiny on the CPU. Without it, whisper-tiny on WebAssembly.
+ * tier "fast": whisper-tiny on WebAssembly (40 MB) — starts right away, as in the original version.
+ * tier "best": whisper-base on WebGPU, loaded in the background afterwards; "unavailable" if the device has no WebGPU.
  */
 let T = null;
 let asr = null;
@@ -26,8 +26,8 @@ async function hasWebGPU() {
   }
 }
 
-async function loadAsr() {
-  const tries = (await hasWebGPU()) ? [GPU, CPU] : [CPU];
+async function loadAsr(tier) {
+  const tries = tier === "best" ? [GPU] : [CPU];
   let last;
   for (const c of tries) {
     try {
@@ -54,7 +54,11 @@ self.onmessage = async (ev) => {
         // the page is cross-origin isolated (COOP + COEP), so ONNX Runtime may use several threads
         T.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
       }
-      const c = await loadAsr();
+      if (m.tier === "best" && !(await hasWebGPU())) {
+        self.postMessage({ type: "unavailable" });
+        return;
+      }
+      const c = await loadAsr(m.tier);
       self.postMessage({ type: "ready", device: c.device, model: c.model.split("/").pop() });
     } else if (m.type === "run") {
       if (!asr) throw new Error("model not loaded");

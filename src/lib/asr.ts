@@ -5,6 +5,7 @@ export type AsrLang = "japanese" | "english";
 type Out =
   | { type: "progress"; file: string; loaded: number; total: number }
   | { type: "ready"; device: string; model: string }
+  | { type: "unavailable" }
   | { type: "text"; id: number; text: string; ms: number }
   | { type: "error"; id?: number; error: string };
 
@@ -15,6 +16,7 @@ export class Asr {
   private wait = new Map<number, { ok(t: { text: string; ms: number }): void; ng(e: Error): void }>();
   private files = new Map<string, { loaded: number; total: number }>();
   busy = false;
+  ready = false;
   /** which model and backend actually loaded, e.g. { model: "whisper-base", device: "webgpu" } */
   info: { model: string; device: string } | null = null;
 
@@ -24,13 +26,14 @@ export class Asr {
     this.w.onmessage = (e: MessageEvent<Out>) => this.handle(e.data);
   }
 
-  private ready?: { ok(): void; ng(e: Error): void };
+  private pending?: { ok(loaded: boolean): void; ng(e: Error): void };
 
-  load() {
+  /** "fast" = whisper-tiny on the CPU; "best" = whisper-base on WebGPU. Resolves false if "best" is not available here. */
+  load(tier: "fast" | "best" = "fast") {
     const v = VENDOR.version;
-    return new Promise<void>((ok, ng) => {
-      this.ready = { ok, ng };
-      this.w.postMessage({ type: "load", lib: `/vendor/${v}/transformers.min.js`, wasm: `/vendor/${v}/` });
+    return new Promise<boolean>((ok, ng) => {
+      this.pending = { ok, ng };
+      this.w.postMessage({ type: "load", lib: `/vendor/${v}/transformers.min.js`, wasm: `/vendor/${v}/`, tier });
     });
   }
 
@@ -60,8 +63,11 @@ export class Asr {
       this.onProgress(b ? Math.min(99, Math.floor((a / b) * 100)) : 0);
     } else if (m.type === "ready") {
       this.info = { model: m.model, device: m.device };
+      this.ready = true;
       this.onProgress(100);
-      this.ready?.ok();
+      this.pending?.ok(true);
+    } else if (m.type === "unavailable") {
+      this.pending?.ok(false);
     } else if (m.type === "text") {
       this.wait.get(m.id)?.ok({ text: m.text, ms: m.ms });
       this.wait.delete(m.id);
@@ -69,7 +75,7 @@ export class Asr {
       if (m.id != null && this.wait.has(m.id)) {
         this.wait.get(m.id)!.ng(new Error(m.error));
         this.wait.delete(m.id);
-      } else this.ready?.ng(new Error(m.error));
+      } else this.pending?.ng(new Error(m.error));
     }
   }
 }

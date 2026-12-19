@@ -40,7 +40,7 @@
 | 50 Hz ハム | お疲れ様でした。 | [BLANK_AUDIO] | [silence] |
 | 合成の街の雑音 | (音楽) / ループ | (gun shots) | [Bell ringing] / (clock ticking) |
 
-WebGPU が使える端末(iOS 26以降の Safari、最近の Chrome など)では **whisper-base** を GPU で、それ以外は一番軽い **whisper-tiny**(約40MB)を CPU で動かします。どちらも無音から幻聴を出します。
+すぐ体験できるよう、まず一番軽い **whisper-tiny**(約40MB)を CPU で動かして聞き始めます。WebGPU が使える端末(iOS 26以降の Safari、最近の Chrome など)では、その間に **whisper-base** を裏で読み込み、準備ができたら GPU で動く base に切り替えます。どちらも無音から幻聴を出します。
 
 英語表示で日本語字幕を読むときは、ブラウザ内の翻訳モデル **opus-mt-ja-en**(Helsinki-NLP、CC BY 4.0、約100MB、初回のみ)で英訳を添えます。定番の幻聴フレーズは固定訳を使います。
 
