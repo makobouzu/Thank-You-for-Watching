@@ -1,7 +1,7 @@
 /** The microphone, raw: no browser echo cancellation, noise suppression or automatic gain. */
 
 export const SR = 16000; // Whisper's sample rate
-export const CHUNK_S = 5; // seconds of sound per transcription
+export const CHUNK_S = 3; // seconds of sound per transcription
 export const GAIN_MIN = -12; // dB
 export const GAIN_MAX = 40; // dB
 

@@ -11,7 +11,7 @@
 ## 体験
 
 1. 入口の「マイクで聞く」を押すと、マイクの許可を求めます。許可するとすぐに入力レベルのメーターが動き始め、その間にモデルを読み込みます
-2. 黒い映像フレームに字幕が出ます。5秒ごとに、その間の音を書き起こします(画面下に処理にかかった秒数が出ます)
+2. 黒い映像フレームに字幕が出ます。3秒ごとに、その間の音を書き起こします(画面下に処理にかかった秒数が出ます)
 3. 画面下に書き起こしの一覧(時刻・入力レベル dBFS)と「よく聞こえた言葉」が溜まっていきます
 
 - **マイク**:ブラウザのエコーキャンセル・ノイズ抑制・自動ゲインをすべて切って、部屋の音をそのまま聞かせます
@@ -40,12 +40,14 @@
 | 50 Hz ハム | お疲れ様でした。 | [BLANK_AUDIO] | [silence] |
 | 合成の街の雑音 | (音楽) / ループ | (gun shots) | [Bell ringing] / (clock ticking) |
 
-本作は、一番軽くて(約40MB)一番よく幻聴を出す **whisper-tiny** を使っています。
+WebGPU が使える端末(iOS 26以降の Safari、最近の Chrome など)では **whisper-base** を GPU で、それ以外は一番軽い **whisper-tiny**(約40MB)を CPU で動かします。どちらも無音から幻聴を出します。
+
+英語表示で日本語字幕を読むときは、ブラウザ内の翻訳モデル **opus-mt-ja-en**(Helsinki-NLP、CC BY 4.0、約100MB、初回のみ)で英訳を添えます。定番の幻聴フレーズは固定訳を使います。
 
 ## 技術構成
 
 - Next.js 16(App Router)/ React 19 / TypeScript
-- 音声認識:[Transformers.js](https://github.com/huggingface/transformers.js) 3.8.1 + ONNX Runtime Web(wasm)。モデルは `onnx-community/whisper-tiny`(q8)
+- 音声認識:[Transformers.js](https://github.com/huggingface/transformers.js) 3.8.1 + ONNX Runtime Web(wasm)。モデルは WebGPU 時 `onnx-community/whisper-base`(encoder fp32 / decoder q4)、それ以外 `onnx-community/whisper-tiny`(q8)。区切りは3秒ごと。英訳は `Xenova/opus-mt-ja-en`(q8、別ワーカー)
   - `scripts/vendor.mjs` が、ビルド前に `node_modules` から transformers.js のブラウザ版と ONNX Runtime の wasm を `public/vendor/<version>/` にコピーします。コードは CDN から読まず、すべて自前のドメインから配信します
   - 認識は Web Worker(`public/asr-worker.js`)で行い、画面は固まりません。処理が追いつかないときは古い区間を捨てるので、遅い端末でも溜まりません
   - ページを cross-origin isolated(COOP `same-origin` + COEP `require-corp`)にしているので、ONNX Runtime が最大4スレッドで動きます

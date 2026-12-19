@@ -1,11 +1,10 @@
 import VENDOR from "./vendor.generated.json";
 
-export const MODEL = "onnx-community/whisper-tiny";
 export type AsrLang = "japanese" | "english";
 
 type Out =
   | { type: "progress"; file: string; loaded: number; total: number }
-  | { type: "ready" }
+  | { type: "ready"; device: string; model: string }
   | { type: "text"; id: number; text: string; ms: number }
   | { type: "error"; id?: number; error: string };
 
@@ -16,6 +15,8 @@ export class Asr {
   private wait = new Map<number, { ok(t: { text: string; ms: number }): void; ng(e: Error): void }>();
   private files = new Map<string, { loaded: number; total: number }>();
   busy = false;
+  /** which model and backend actually loaded, e.g. { model: "whisper-base", device: "webgpu" } */
+  info: { model: string; device: string } | null = null;
 
   constructor(private onProgress: (pct: number) => void) {
     const v = VENDOR.version;
@@ -29,7 +30,7 @@ export class Asr {
     const v = VENDOR.version;
     return new Promise<void>((ok, ng) => {
       this.ready = { ok, ng };
-      this.w.postMessage({ type: "load", lib: `/vendor/${v}/transformers.min.js`, wasm: `/vendor/${v}/`, model: MODEL });
+      this.w.postMessage({ type: "load", lib: `/vendor/${v}/transformers.min.js`, wasm: `/vendor/${v}/` });
     });
   }
 
@@ -58,6 +59,7 @@ export class Asr {
       });
       this.onProgress(b ? Math.min(99, Math.floor((a / b) * 100)) : 0);
     } else if (m.type === "ready") {
+      this.info = { model: m.model, device: m.device };
       this.onProgress(100);
       this.ready?.ok();
     } else if (m.type === "text") {
@@ -69,5 +71,36 @@ export class Asr {
         this.wait.delete(m.id);
       } else this.ready?.ng(new Error(m.error));
     }
+  }
+}
+
+/** Japanese → English for captions, in its own worker so it never delays recognition. Loaded on first use. */
+export class Translator {
+  private w: Worker | null = null;
+  private seq = 0;
+  private wait = new Map<number, (t: string | null) => void>();
+
+  translate(text: string): Promise<string | null> {
+    const v = VENDOR.version;
+    if (!this.w) {
+      this.w = new Worker(`/mt-worker.js?v=${encodeURIComponent(v)}`, { type: "module" });
+      this.w.onmessage = (e: MessageEvent<{ type: string; id: number; text?: string }>) => {
+        const done = this.wait.get(e.data.id);
+        this.wait.delete(e.data.id);
+        done?.(e.data.type === "translation" ? e.data.text || null : null);
+      };
+    }
+    const id = ++this.seq;
+    return new Promise((ok) => {
+      this.wait.set(id, ok);
+      this.w!.postMessage({ type: "translate", id, text, lib: `/vendor/${v}/transformers.min.js`, wasm: `/vendor/${v}/` });
+    });
+  }
+
+  dispose() {
+    this.w?.terminate();
+    this.w = null;
+    this.wait.forEach((f) => f(null));
+    this.wait.clear();
   }
 }

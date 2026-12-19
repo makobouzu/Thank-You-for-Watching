@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DICT, type Lang } from "@/lib/i18n";
-import { Asr, type AsrLang } from "@/lib/asr";
+import { Asr, Translator, type AsrLang } from "@/lib/asr";
 import { CHUNK_S, GAIN_MAX, GAIN_MIN, listen, type Listener } from "@/lib/audio";
 import { clean, clock, gloss, type Clean } from "@/lib/text";
 
@@ -37,6 +37,10 @@ export default function App() {
   const lis = useRef<Listener | null>(null);
   const t0 = useRef(0);
   const offset = useRef(0); // seconds accumulated before the current run
+  const mt = useRef<Translator | null>(null);
+  const [modelName, setModelName] = useState("whisper");
+  const uiLangRef = useRef(lang);
+  uiLangRef.current = lang;
   const asrLangRef = useRef(asrLang);
   asrLangRef.current = asrLang;
   const wake = useRef<{ release(): Promise<void> } | null>(null);
@@ -73,7 +77,19 @@ export default function App() {
         setLastMs(ms);
         const c = clean(text);
         if (!c.text) return;
-        setCaps((xs) => [...xs, { id: xs.length + 1, start, end, raw: text, c, gloss: gloss(c), db, lang: l }].slice(-500));
+        const g = gloss(c);
+        let id = 0;
+        setCaps((xs) => {
+          id = (xs[xs.length - 1]?.id ?? 0) + 1;
+          return [...xs, { id, start, end, raw: text, c, gloss: g, db, lang: l }].slice(-500);
+        });
+        // Japanese caption, English reader, and no fixed gloss: translate it in the background
+        if (!g && l === "japanese" && uiLangRef.current === "en") {
+          mt.current ??= new Translator();
+          mt.current.translate(c.text).then((en) => {
+            if (en) setCaps((xs) => xs.map((x) => (x.id === id ? { ...x, gloss: en } : x)));
+          });
+        }
       })
       .catch(() => {})
       .finally(() => setBusy(false));
@@ -106,6 +122,7 @@ export default function App() {
         const a = new Asr(setPct);
         asr.current = a;
         await a.load();
+        if (a.info) setModelName(`${a.info.model}${a.info.device === "webgpu" ? " · GPU" : ""}`);
       }
     } catch {
       stopListening();
@@ -178,6 +195,7 @@ export default function App() {
     return () => {
       stopListening();
       asr.current?.dispose();
+      mt.current?.dispose();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -248,7 +266,7 @@ export default function App() {
             <span className="time">{clock(elapsed)}</span>
             <span className="cc">CC</span>
             <span className="busy">{busy ? t.thinking : lastMs != null ? t.took((lastMs / 1000).toFixed(1)) : ""}</span>
-            <span className="model">whisper-tiny · {asrLang === "japanese" ? "ja" : "en"}</span>
+            <span className="model">{modelName} · {asrLang === "japanese" ? "ja" : "en"}</span>
           </div>
         </section>
 

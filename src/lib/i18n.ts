@@ -9,7 +9,7 @@ const en = {
   lead: "A speech-recognition AI is listening to the silence around you.",
   sub: "Leave it running. It writes down everything it hears.",
   startMic: "Listen with your microphone",
-  notice: "First time only: downloads a 40 MB speech model (Whisper tiny), then cached. Your audio never leaves this device.",
+  notice: "First time only: downloads a speech model (Whisper; about 140 MB on devices with WebGPU, 40 MB otherwise), then cached. Your audio never leaves this device.",
   loading: (pct: number) => `Loading the model… ${pct}%`,
   preparing: "Preparing…",
   micDenied: "The microphone is not available. Allow microphone access for this site and try again.",
@@ -42,7 +42,7 @@ const en = {
     "These systems now write medical notes, captions and court transcripts. What do they add to the world when the world is quiet?",
   ],
   credits:
-    "Speech model: Whisper tiny (OpenAI, MIT License) via Transformers.js (Hugging Face) and ONNX Runtime. Everything runs in your browser; no audio or text is sent anywhere.",
+    "Speech model: Whisper base on the GPU where WebGPU is available, Whisper tiny otherwise (OpenAI, MIT License). English translations of Japanese captions: opus-mt-ja-en (Helsinki-NLP, CC BY 4.0), about 100 MB, loaded on first use. All via Transformers.js (Hugging Face) and ONNX Runtime, in your browser; no audio or text is sent anywhere.",
 };
 
 type Dict = typeof en;
@@ -51,7 +51,7 @@ const ja: Dict = {
   lead: "音声認識AIが、あなたのまわりの静けさを聞いています。",
   sub: "そのまま置いておいてください。聞こえたものをすべて書き起こします。",
   startMic: "マイクで聞く",
-  notice: "初回のみ40MBの音声認識モデル(Whisper tiny)をダウンロードし、以降は端末に保存されます。音声が端末の外に出ることはありません。",
+  notice: "初回のみ音声認識モデル(Whisper。WebGPU対応端末は約140MB、それ以外は約40MB)をダウンロードし、以降は端末に保存されます。音声が端末の外に出ることはありません。",
   loading: (pct) => `モデルを読み込み中… ${pct}%`,
   preparing: "準備中…",
   micDenied: "マイクが使えません。このサイトにマイクの使用を許可して、もう一度お試しください。",
@@ -84,7 +84,7 @@ const ja: Dict = {
     "こうしたシステムは今、医療記録や字幕、裁判の記録を書いています。世界が静かなとき、それは世界に何を書き足しているのでしょうか。",
   ],
   credits:
-    "音声モデル:Whisper tiny(OpenAI、MIT License)。Transformers.js(Hugging Face)と ONNX Runtime でブラウザ内で動作します。音声も文字もどこにも送信しません。",
+    "音声モデル:WebGPU対応端末では Whisper base(GPU)、それ以外は Whisper tiny(OpenAI、MIT License)。日本語字幕の英訳:opus-mt-ja-en(Helsinki-NLP、CC BY 4.0、約100MB、初回使用時に読み込み)。いずれも Transformers.js(Hugging Face)と ONNX Runtime でブラウザ内で動作し、音声も文字もどこにも送信しません。",
 };
 
 export const DICT: Record<Lang, Dict> = { en, ja };
