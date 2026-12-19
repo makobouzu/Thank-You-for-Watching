@@ -9,7 +9,7 @@
  */
 const AMBIENT = 0.012; // ≈ −38 dBFS for the room's background
 const PEAK_MAX = 0.35; // loud moments never pushed above ≈ −9 dBFS
-const MAX_GAIN = 16; // ≈ +24 dB
+const MAX_GAIN = 63; // ≈ +36 dB (phone microphones with processing switched off are very quiet)
 const MIN_GAIN = 0.5;
 
 class Capture extends AudioWorkletProcessor {

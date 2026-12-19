@@ -3,7 +3,7 @@
 export const SR = 16000; // Whisper's sample rate
 export const CHUNK_S = 5; // seconds of sound per transcription
 export const GAIN_MIN = -12; // dB
-export const GAIN_MAX = 30; // dB
+export const GAIN_MAX = 40; // dB
 
 export function dbfs(a: Float32Array) {
   let s = 0;
