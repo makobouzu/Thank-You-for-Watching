@@ -78,7 +78,7 @@ yarn test
 
 ## デプロイ(Vercel)
 
-`main` にプッシュすると自動でビルド・公開されます。必須の環境変数はありません。
+`main` にプッシュすると自動でビルド・公開されます。公開URLは https://thank-you-for-watching-jp.vercel.app です。必須の環境変数はありません。
 
 | 変数 | 必須 | 内容 |
 |---|---|---|
