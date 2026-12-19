@@ -299,6 +299,13 @@ export default function App() {
             </button>
           )}
           <div className="input">
+            <div className="inputHead">
+              <span>{t.micOn}</span>
+              <button className={`autoPill ${auto ? "on" : ""}`} role="switch" aria-checked={auto} onClick={toggleAuto}>
+                {t.auto}
+                <AutoGain src={lis} on={auto && phase === "live"} />
+              </button>
+            </div>
             <Meter src={lis} on={phase === "live" || phase === "loading"} label={t.level} />
             <label className="gain">
               <span>{t.gain}</span>
@@ -310,16 +317,10 @@ export default function App() {
                 value={gain}
                 onChange={(e) => changeGain(Number(e.target.value))}
                 aria-valuetext={`${gain} dB`}
+                style={{ ["--p" as string]: `${((gain - GAIN_MIN) / (GAIN_MAX - GAIN_MIN)) * 100}%` }}
               />
               <b>{gain > 0 ? `+${gain}` : gain} dB</b>
             </label>
-            <div className="autoRow">
-              <button className={`switch ${auto ? "on" : ""}`} role="switch" aria-checked={auto} onClick={toggleAuto}>
-                <i />
-                {t.auto}
-              </button>
-              <AutoGain src={lis} on={auto && phase === "live"} />
-            </div>
           </div>
           <div className="seg" role="group" aria-label={t.hearingIn}>
             {(["japanese", "english"] as AsrLang[]).map((l) => (
@@ -426,38 +427,59 @@ function Static() {
   return <canvas ref={ref} className="static" aria-hidden />;
 }
 
-/** Live input level: a bar with a short peak hold, and the level in dBFS. Updated outside React, ~30 fps. */
+/** Live input level as a segmented meter (like a mixing desk), with a short peak hold. Drawn on a canvas, ~30 fps. */
 function Meter({ src, on, label }: { src: React.RefObject<Listener | null>; on: boolean; label: string }) {
-  const bar = useRef<HTMLSpanElement>(null);
-  const peak = useRef<HTMLSpanElement>(null);
+  const cv = useRef<HTMLCanvasElement>(null);
   const val = useRef<HTMLElement>(null);
   useEffect(() => {
-    let raf = 0, last = 0, hold = 0, holdT = 0, shown = -120, n = 0;
-    const pos = (db: number) => Math.max(0, Math.min(1, (db + 90) / 90)); // −90…0 dBFS
+    const c = cv.current;
+    if (!c) return;
+    const SEG = 36, LO = -72, HOT = -12; // dBFS range shown; segments above HOT turn red
+    let raf = 0, last = 0, hold = LO, holdT = 0, shown = -120, n = 0, W = 0, H = 0;
+    const g = c.getContext("2d")!;
+    const fit = () => {
+      const dpr = Math.min(2, devicePixelRatio || 1);
+      W = c.clientWidth;
+      H = c.clientHeight;
+      c.width = Math.round(W * dpr);
+      c.height = Math.round(H * dpr);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(c);
+    const seg = (db: number) => Math.round(Math.max(0, Math.min(1, (db - LO) / -LO)) * SEG);
     const tick = (ts: number) => {
       raf = requestAnimationFrame(tick);
       if (ts - last < 33) return;
       last = ts;
       const db = on && src.current ? src.current.level() : -120;
-      shown = Math.max(db, shown - 1.5); // fast attack, slow release
+      shown = Math.max(db, shown - 1.2); // fast attack, slow release
       if (shown > hold || ts - holdT > 1200) {
         hold = shown;
         holdT = ts;
       }
-      if (bar.current) bar.current.style.transform = `scaleX(${pos(shown)})`;
-      if (peak.current) peak.current.style.left = `${pos(hold) * 100}%`;
+      const lit = seg(shown), pk = seg(hold);
+      const gap = 2, w = (W - gap * (SEG - 1)) / SEG;
+      g.clearRect(0, 0, W, H);
+      for (let i = 0; i < SEG; i++) {
+        const hot = LO + ((i + 1) / SEG) * -LO > HOT;
+        const on_ = i < lit || i === pk - 1;
+        g.fillStyle = on_ ? (hot ? "#ff3b4e" : i === pk - 1 && i >= lit ? "#9a9a9a" : "#f1f1f1") : "#2c2c2c";
+        g.fillRect(i * (w + gap), 0, w, H);
+      }
       if (val.current && ++n % 6 === 0) val.current.textContent = shown > -119 ? `${shown.toFixed(0)} dB` : "—";
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, [on, src]);
   return (
     <div className="meter" aria-label={label}>
       <span className="ml">{label}</span>
-      <span className="track">
-        <span className="fill" ref={bar} />
-        <span className="peak" ref={peak} />
-      </span>
+      <canvas ref={cv} aria-hidden />
       <b ref={val}>—</b>
     </div>
   );
