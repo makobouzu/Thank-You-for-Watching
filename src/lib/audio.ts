@@ -1,7 +1,7 @@
 /** Audio sources: the microphone (raw, no browser noise suppression) or a synthetic empty room. */
 
 export const SR = 16000; // Whisper's sample rate
-export const CHUNK_S = 8; // seconds of sound per transcription
+export const CHUNK_S = 5; // seconds of sound per transcription
 
 export function dbfs(a: Float32Array) {
   let s = 0;

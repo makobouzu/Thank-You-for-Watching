@@ -29,6 +29,7 @@ export default function App() {
   const [asrLang, setAsrLang] = useState<AsrLang>("japanese");
   const [caps, setCaps] = useState<Caption[]>([]);
   const [busy, setBusy] = useState(false);
+  const [lastMs, setLastMs] = useState<number | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [about, setAbout] = useState(false);
 
@@ -68,7 +69,8 @@ export default function App() {
     const l = asrLangRef.current;
     setBusy(true);
     a.run(audio, l)
-      .then(({ text }) => {
+      .then(({ text, ms }) => {
+        setLastMs(ms);
         const c = clean(text);
         if (!c.text) return;
         setCaps((xs) => [...xs, { id: xs.length + 1, start, end, raw: text, c, gloss: gloss(c), db, lang: l }].slice(-500));
@@ -210,7 +212,7 @@ export default function App() {
             <span className="liveTxt">{phase === "live" ? t.live : ""}</span>
             <span className="time">{clock(elapsed)}</span>
             <span className="cc">CC</span>
-            <span className="busy">{busy ? t.thinking : ""}</span>
+            <span className="busy">{busy ? t.thinking : lastMs != null ? t.took((lastMs / 1000).toFixed(1)) : ""}</span>
             <span className="model">whisper-tiny · {asrLang === "japanese" ? "ja" : "en"}</span>
           </div>
         </section>
@@ -289,6 +291,7 @@ export default function App() {
 
       {intro && (
         <section className="intro">
+          <Static />
           <div className="introInner">
             <h1>thank you for watching</h1>
             <p className="lead">{t.lead}</p>
@@ -340,4 +343,41 @@ export default function App() {
       )}
     </div>
   );
+}
+
+/** Full-screen TV static behind the title — low resolution, ~15 fps, with a slow rolling band. */
+function Static() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    // square grains whatever the screen shape: ~170 cells along the longer side
+    const cell = Math.max(innerWidth, innerHeight) / 170;
+    const W = Math.ceil(innerWidth / cell), H = Math.ceil(innerHeight / cell);
+    c.width = W;
+    c.height = H;
+    const g = c.getContext("2d")!;
+    const img = g.createImageData(W, H);
+    const px = new Uint32Array(img.data.buffer);
+    let raf = 0, last = 0, roll = 0;
+    const draw = (ts: number) => {
+      raf = requestAnimationFrame(draw);
+      if (ts - last < 66) return;
+      last = ts;
+      roll = (roll + 0.6) % (H + 30);
+      for (let y = 0; y < H; y++) {
+        const d = Math.abs(y - roll + 15);
+        const band = d < 15 ? 0.55 + (d / 15) * 0.45 : 1; // darker rolling band
+        for (let x = 0; x < W; x++) {
+          const v = (Math.random() * 170 * band) | 0;
+          px[y * W + x] = 0xff000000 | (v << 16) | (v << 8) | v;
+        }
+      }
+      g.putImageData(img, 0, 0);
+    };
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) draw(1e9);
+    else raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return <canvas ref={ref} className="static" aria-hidden />;
 }

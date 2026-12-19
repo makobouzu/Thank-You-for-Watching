@@ -15,7 +15,8 @@ self.onmessage = async (ev) => {
         T = await import(m.lib);
         T.env.allowLocalModels = false;
         T.env.backends.onnx.wasm.wasmPaths = m.wasm; // self-hosted ONNX Runtime
-        T.env.backends.onnx.wasm.numThreads = 1; // no cross-origin isolation needed
+        // the page is cross-origin isolated (COOP + COEP), so ONNX Runtime may use several threads
+        T.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
       }
       asr = await T.pipeline("automatic-speech-recognition", m.model, {
         dtype: "q8",
@@ -24,7 +25,7 @@ self.onmessage = async (ev) => {
           if (p.status === "progress") self.postMessage({ type: "progress", file: p.file, loaded: p.loaded, total: p.total });
         },
       });
-      self.postMessage({ type: "ready" });
+      self.postMessage({ type: "ready", threads: T.env.backends.onnx.wasm.numThreads });
     } else if (m.type === "run") {
       if (!asr) throw new Error("model not loaded");
       const t0 = performance.now();

@@ -36,6 +36,7 @@ const en = {
   level: "input",
   empty: "Captions will appear here. Stay quiet.",
   thinking: "transcribing…",
+  took: (s: string) => `${s} s`,
   aboutTitle: "About the work",
   statement: [
     "Speech recognition is trained on enormous amounts of audio paired with text, much of it taken from video subtitles. When it is given nothing to hear, it does not hear nothing. Whisper, one of the most widely used models, fills silence with words: “Thank you for watching.” “Please subscribe.” “(music)”.",
@@ -79,6 +80,7 @@ const ja: Dict = {
   level: "入力",
   empty: "ここに字幕が出ます。静かにしていてください。",
   thinking: "書き起こし中…",
+  took: (s) => `${s} 秒`,
   aboutTitle: "作品について",
   statement: [
     "音声認識は、音声と文字の組を膨大に学習して作られています。その多くは動画の字幕から集められたものです。何も聞かせないとき、音声認識は「何も聞こえない」とは書きません。最も広く使われているモデルのひとつ Whisper は、静けさを言葉で埋めます。「ご視聴ありがとうございました」「チャンネル登録お願いします」「(音楽)」。",

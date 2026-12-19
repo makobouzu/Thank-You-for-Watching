@@ -11,7 +11,7 @@
 ## 体験
 
 1. 入口で「マイクで聞く」か「誰もいない部屋を聞く」(マイクなし)を選びます
-2. 黒い映像フレームに字幕が出ます。8秒ごとに、その間の音を書き起こします
+2. 黒い映像フレームに字幕が出ます。5秒ごとに、その間の音を書き起こします(画面下に処理にかかった秒数が出ます)
 3. 画面下に書き起こしの一覧(時刻・入力レベル dBFS)と「よく聞こえた言葉」が溜まっていきます
 4. `.SRT を保存` で、聞こえたものを字幕ファイルとして書き出せます(動画編集ソフトにそのまま読み込めます)
 
@@ -44,6 +44,7 @@
 - 音声認識:[Transformers.js](https://github.com/huggingface/transformers.js) 3.8.1 + ONNX Runtime Web(wasm)。モデルは `onnx-community/whisper-tiny`(q8)
   - `scripts/vendor.mjs` が、ビルド前に `node_modules` から transformers.js のブラウザ版と ONNX Runtime の wasm を `public/vendor/<version>/` にコピーします。コードは CDN から読まず、すべて自前のドメインから配信します
   - 認識は Web Worker(`public/asr-worker.js`)で行い、画面は固まりません。処理が追いつかないときは古い区間を捨てるので、遅い端末でも溜まりません
+  - ページを cross-origin isolated(COOP `same-origin` + COEP `require-corp`)にしているので、ONNX Runtime が最大4スレッドで動きます
 - 音声入力:AudioWorklet(`public/capture-worklet.js`)で取り込み、16 kHz に変換します
 - 映像:何も再生されていない黒い画面に、字幕だけが出ます
 
