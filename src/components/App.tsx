@@ -189,8 +189,6 @@ export default function App() {
       <main className="main">
         <section className="player" aria-label="Player">
           <div className="screen">
-            <Grain src={lis} on={phase === "live"} />
-            {phase === "live" && <span className="liveBadge">● {t.live}</span>}
             <div className="caption" aria-live="polite">
               {last ? (
                 <span key={last.id} className="cap">
@@ -209,6 +207,7 @@ export default function App() {
           </div>
           <div className="bar">
             <span className={`dot ${phase === "live" ? "on" : ""}`} />
+            <span className="liveTxt">{phase === "live" ? t.live : ""}</span>
             <span className="time">{clock(elapsed)}</span>
             <span className="cc">CC</span>
             <span className="busy">{busy ? t.thinking : ""}</span>
@@ -255,11 +254,11 @@ export default function App() {
                 setPhase("paused");
               }}
             >
-              ■ {t.stop}
+              {t.stop}
             </button>
           ) : (
             <button className="primary" onClick={() => begin(source)} disabled={phase === "loading"}>
-              ● {t.resume}
+              {t.resume}
             </button>
           )}
           <div className="seg" role="group" aria-label="Source">
@@ -341,36 +340,4 @@ export default function App() {
       )}
     </div>
   );
-}
-
-/** Low-resolution film grain; denser when the room is louder. 12 fps to spare the battery. */
-function Grain({ src, on }: { src: React.RefObject<Listener | null>; on: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const c = ref.current;
-    if (!c) return;
-    const W = 96, H = 54;
-    c.width = W;
-    c.height = H;
-    const g = c.getContext("2d")!;
-    const img = g.createImageData(W, H);
-    let raf = 0;
-    let last = 0;
-    const draw = (ts: number) => {
-      raf = requestAnimationFrame(draw);
-      if (ts - last < 83) return;
-      last = ts;
-      const db = on ? (src.current?.level() ?? -120) : -120;
-      const k = Math.max(0.05, Math.min(0.65, (db + 80) / 100));
-      for (let i = 0; i < W * H; i++) {
-        const v = Math.random() * 255 * k;
-        img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
-        img.data[i * 4 + 3] = 255;
-      }
-      g.putImageData(img, 0, 0);
-    };
-    raf = requestAnimationFrame(draw);
-    return () => cancelAnimationFrame(raf);
-  }, [on, src]);
-  return <canvas ref={ref} className="grain" aria-hidden />;
 }

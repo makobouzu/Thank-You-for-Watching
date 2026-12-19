@@ -45,7 +45,7 @@
   - `scripts/vendor.mjs` が、ビルド前に `node_modules` から transformers.js のブラウザ版と ONNX Runtime の wasm を `public/vendor/<version>/` にコピーします。コードは CDN から読まず、すべて自前のドメインから配信します
   - 認識は Web Worker(`public/asr-worker.js`)で行い、画面は固まりません。処理が追いつかないときは古い区間を捨てるので、遅い端末でも溜まりません
 - 音声入力:AudioWorklet(`public/capture-worklet.js`)で取り込み、16 kHz に変換します
-- 映像:96×54 px のフィルムグレインを 12 fps で描きます(入力が大きいほど濃くなります)
+- 映像:何も再生されていない黒い画面に、字幕だけが出ます
 
 ```
 public/

@@ -1,12 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, Inter, Noto_Sans_JP } from "next/font/google";
+import { Inter, Noto_Sans_JP } from "next/font/google";
 import { SITE_DESCRIPTION, SITE_TITLE } from "@/lib/i18n";
 import "./globals.css";
 
-// Inter: the title, like a film's end card. IBM Plex Mono: timecodes and the player.
-// Noto Sans JP: the captions, legible in both Japanese and English. Self-hosted at build time by next/font.
-const display = Inter({ subsets: ["latin"], weight: ["300", "600"], variable: "--font-display", display: "swap" });
-const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "600"], variable: "--font-mono", display: "swap" });
+// Inter for the interface, Noto Sans JP for captions (Japanese and English alike). Self-hosted at build time by next/font.
+const ui = Inter({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-ui-src", display: "swap" });
 const cap = Noto_Sans_JP({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-cap-src", display: "swap", preload: false });
 
 const siteUrl =
@@ -33,7 +31,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${display.variable} ${mono.variable} ${cap.variable}`}>
+    <html lang="en" className={`${ui.variable} ${cap.variable}`}>
       <body>{children}</body>
     </html>
   );
