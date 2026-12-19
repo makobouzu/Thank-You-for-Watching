@@ -179,7 +179,7 @@ export default function App() {
   return (
     <div className={`app phase-${phase}`}>
       <header className="top">
-        <span className="mark">thank you for watching</span>
+        <span className="mark">Thank You for Watching</span>
         <nav>
           <button onClick={() => setLang(lang === "en" ? "ja" : "en")} lang={lang === "en" ? "ja" : "en"}>
             {t.langLabel}
@@ -293,7 +293,7 @@ export default function App() {
         <section className="intro">
           <Static />
           <div className="introInner">
-            <h1>thank you for watching</h1>
+            <h1>Thank You for Watching</h1>
             <p className="lead">{t.lead}</p>
             <p className="sub">{t.sub}</p>
             {phase === "loading" ? (
@@ -327,7 +327,7 @@ export default function App() {
                 ×
               </button>
             </header>
-            <h3>thank you for watching</h3>
+            <h3>Thank You for Watching</h3>
             {t.statement.map((s, i) => (
               <p key={i}>{s}</p>
             ))}
