@@ -34,6 +34,14 @@ const GLOSS: Record<string, string> = {
   "（音楽）": "(music)",
   "(拍手)": "(applause)",
   ん: "Mm.",
+  次回もお楽しみに: "See you next time.",
+  最後までご視聴いただきありがとうございました: "Thank you for watching to the end.",
+  ご清聴ありがとうございました: "Thank you for listening.",
+  "(笑)": "(laughter)",
+  "(笑い)": "(laughter)",
+  "(雨の音)": "(sound of rain)",
+  "(風の音)": "(sound of wind)",
+  おやすみなさい: "Good night.",
 };
 
 /** Notes for English output that only makes sense once you know the source. */
