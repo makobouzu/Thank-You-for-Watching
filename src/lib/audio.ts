@@ -1,7 +1,9 @@
-/** Audio sources: the microphone (raw, no browser noise suppression) or a synthetic empty room. */
+/** The microphone, raw: no browser echo cancellation, noise suppression or automatic gain. */
 
 export const SR = 16000; // Whisper's sample rate
 export const CHUNK_S = 5; // seconds of sound per transcription
+export const GAIN_MIN = -12; // dB
+export const GAIN_MAX = 30; // dB
 
 export function dbfs(a: Float32Array) {
   let s = 0;
@@ -24,56 +26,49 @@ export function resample(input: Float32Array, from: number) {
   return out;
 }
 
-/** An empty room: faint white noise around −65 dBFS (the probe that made Whisper say “ご視聴ありがとうございました”). */
-export function emptyRoom(seed: number) {
-  let s = seed >>> 0 || 1;
-  const a = new Float32Array(SR * CHUNK_S);
-  for (let i = 0; i < a.length; i++) {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    a[i] = ((s / 4294967296) * 2 - 1) * 0.001;
-  }
-  return a;
-}
-
-export type Source = "mic" | "room";
-
 export interface Listener {
   stop(): void;
-  /** instantaneous input level for the visuals (dBFS) */
+  /** current input level after the gain, in dBFS */
   level(): number;
+  /** manual input gain in dB */
+  setGain(db: number): void;
+  /** automatic level on / off */
+  setAuto(on: boolean): void;
+  /** gain the automatic level is applying right now (linear) */
+  auto(): number;
 }
 
-/** Calls onChunk every CHUNK_S seconds with 16 kHz audio. */
-export async function listen(source: Source, onChunk: (a: Float32Array, db: number) => void): Promise<Listener> {
-  if (source === "room") {
-    let seed = (Math.random() * 1e9) | 0;
-    let lvl = -65;
-    const id = window.setInterval(() => {
-      const a = emptyRoom(seed++);
-      lvl = dbfs(a);
-      onChunk(a, lvl);
-    }, CHUNK_S * 1000);
-    return { stop: () => clearInterval(id), level: () => lvl + (Math.random() - 0.5) * 2 };
-  }
-
+/** Calls onChunk every CHUNK_S seconds with 16 kHz audio (after the manual gain and the automatic level). */
+export async function listen(gainDb: number, autoOn: boolean, onChunk: (a: Float32Array, db: number) => void): Promise<Listener> {
   const stream = await navigator.mediaDevices.getUserMedia({
-    // keep the room as it is: no echo cancellation, noise suppression or gain control
+    // keep the room as it is
     audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
   });
   const ctx = new AudioContext();
   await ctx.audioWorklet.addModule("/capture-worklet.js");
   const src = ctx.createMediaStreamSource(stream);
+  const gain = ctx.createGain();
+  gain.gain.value = Math.pow(10, gainDb / 20);
+  const meter = ctx.createAnalyser();
+  meter.fftSize = 1024;
   const node = new AudioWorkletNode(ctx, "capture");
   const mute = ctx.createGain();
   mute.gain.value = 0; // keep the graph running without playing the mic back
-  src.connect(node).connect(mute).connect(ctx.destination);
+  // mic → manual gain → automatic level (worklet) → meter, and a muted path that keeps the graph running
+  src.connect(gain).connect(node);
+  node.connect(meter);
+  node.connect(mute).connect(ctx.destination);
+  node.port.postMessage({ type: "agc", on: autoOn });
 
   let buf = new Float32Array(SR * CHUNK_S);
   let n = 0;
-  let lvl = -120;
-  node.port.onmessage = (e: MessageEvent<Float32Array>) => {
+  let autoGain = 1;
+  node.port.onmessage = (e: MessageEvent<Float32Array | { type: "agc"; gain: number }>) => {
+    if (!(e.data instanceof Float32Array)) {
+      autoGain = e.data.gain;
+      return;
+    }
     const r = resample(e.data, ctx.sampleRate);
-    lvl = dbfs(r);
     for (let i = 0; i < r.length; i++) {
       buf[n++] = r[i];
       if (n === buf.length) {
@@ -85,12 +80,21 @@ export async function listen(source: Source, onChunk: (a: Float32Array, db: numb
     }
   };
   if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+  const frame = new Float32Array(meter.fftSize);
   return {
     stop: () => {
       node.port.onmessage = null;
       stream.getTracks().forEach((t) => t.stop());
       ctx.close().catch(() => {});
     },
-    level: () => lvl,
+    level: () => {
+      meter.getFloatTimeDomainData(frame);
+      return dbfs(frame);
+    },
+    setGain: (db: number) => {
+      gain.gain.setTargetAtTime(Math.pow(10, db / 20), ctx.currentTime, 0.05);
+    },
+    setAuto: (on: boolean) => node.port.postMessage({ type: "agc", on }),
+    auto: () => autoGain,
   };
 }

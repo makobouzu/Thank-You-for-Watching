@@ -53,16 +53,6 @@ export function gloss(c: Clean): string | null {
   return NOTE_EN[k] ?? null;
 }
 
-/** SubRip (.srt) subtitles of everything the machine heard */
-export function toSrt(items: { start: number; end: number; text: string }[]) {
-  const ts = (s: number) => {
-    const ms = Math.round(s * 1000);
-    const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000), sec = Math.floor((ms % 60000) / 1000), r = ms % 1000;
-    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")},${String(r).padStart(3, "0")}`;
-  };
-  return items.map((it, i) => `${i + 1}\n${ts(it.start)} --> ${ts(it.end)}\n${it.text}\n`).join("\n");
-}
-
 export const clock = (s: number) => {
   const t = Math.floor(s);
   const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), sec = t % 60;

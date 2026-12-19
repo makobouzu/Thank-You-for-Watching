@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DICT, type Lang } from "@/lib/i18n";
 import { Asr, type AsrLang } from "@/lib/asr";
-import { CHUNK_S, listen, type Listener, type Source } from "@/lib/audio";
-import { clean, clock, gloss, toSrt, type Clean } from "@/lib/text";
+import { CHUNK_S, GAIN_MAX, GAIN_MIN, listen, type Listener } from "@/lib/audio";
+import { clean, clock, gloss, type Clean } from "@/lib/text";
 
 type Phase = "intro" | "loading" | "live" | "paused" | "error";
 
@@ -25,7 +25,7 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>("intro");
   const [pct, setPct] = useState(0);
   const [err, setErr] = useState<string | null>(null);
-  const [source, setSource] = useState<Source>("room");
+  const [gain, setGain] = useState(0); // dB
   const [asrLang, setAsrLang] = useState<AsrLang>("japanese");
   const [caps, setCaps] = useState<Caption[]>([]);
   const [busy, setBusy] = useState(false);
@@ -89,46 +89,92 @@ export default function App() {
     wake.current = null;
   }, []);
 
-  const begin = useCallback(
-    async (src: Source) => {
-      setErr(null);
-      setSource(src);
-      try {
-        if (!asr.current) {
-          setPhase("loading");
-          const a = new Asr(setPct);
-          asr.current = a;
-          await a.load();
-        }
-      } catch {
-        asr.current?.dispose();
-        asr.current = null;
-        setErr(t.failed);
-        setPhase("error");
-        return;
+  const begin = useCallback(async () => {
+    setErr(null);
+    // the microphone first, while we are still inside the tap (iOS only starts audio from a gesture)
+    try {
+      stopListening();
+      lis.current = await listen(gainRef.current, autoRef.current, onChunk);
+      t0.current = performance.now();
+    } catch {
+      setErr(t.micDenied);
+      return;
+    }
+    try {
+      if (!asr.current) {
+        setPhase("loading");
+        const a = new Asr(setPct);
+        asr.current = a;
+        await a.load();
       }
-      try {
-        stopListening();
-        lis.current = await listen(src, onChunk);
-        t0.current = performance.now();
-        setPhase("live");
-        try {
-          wake.current = (await (navigator as Navigator & { wakeLock?: { request(k: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock?.request("screen")) ?? null;
-        } catch {
-          /* wake lock not allowed */
-        }
-      } catch {
-        setErr(t.micDenied);
-        setPhase(asr.current ? "paused" : "intro");
-      }
-    },
-    [onChunk, stopListening, t.failed, t.micDenied],
-  );
+    } catch {
+      stopListening();
+      asr.current?.dispose();
+      asr.current = null;
+      setErr(t.failed);
+      setPhase("error");
+      return;
+    }
+    t0.current = performance.now();
+    setPhase("live");
+    try {
+      wake.current = (await (navigator as Navigator & { wakeLock?: { request(k: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock?.request("screen")) ?? null;
+    } catch {
+      /* wake lock not allowed */
+    }
+  }, [onChunk, stopListening, t.failed, t.micDenied]);
 
-  // kiosk: ?autostart=room starts the empty room without a tap (for exhibitions)
+  // input gain, remembered on this device
+  const gainRef = useRef(0);
+  useEffect(() => {
+    try {
+      const g = Number(localStorage.getItem("tyfw.gain"));
+      if (Number.isFinite(g) && g >= GAIN_MIN && g <= GAIN_MAX) {
+        setGain(g);
+        gainRef.current = g;
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const [auto, setAuto] = useState(true);
+  const autoRef = useRef(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("tyfw.auto") === "0") {
+        setAuto(false);
+        autoRef.current = false;
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const toggleAuto = () => {
+    const v = !autoRef.current;
+    autoRef.current = v;
+    setAuto(v);
+    lis.current?.setAuto(v);
+    try {
+      localStorage.setItem("tyfw.auto", v ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  };
+  const changeGain = (g: number) => {
+    setGain(g);
+    gainRef.current = g;
+    lis.current?.setGain(g);
+    try {
+      localStorage.setItem("tyfw.gain", String(g));
+    } catch {
+      /* ignore */
+    }
+  };
+
+  // kiosk: ?autostart=1 starts listening without a tap, where the browser already allows the microphone
   useEffect(() => {
     const q = new URLSearchParams(location.search);
-    if (q.get("autostart") === "room") begin("room");
+    if (q.get("autostart")) begin();
     return () => {
       stopListening();
       asr.current?.dispose();
@@ -153,17 +199,6 @@ export default function App() {
     const id = window.setInterval(() => setElapsed(now()), 500);
     return () => clearInterval(id);
   }, [phase]);
-
-  const saveSrt = () => {
-    const blob = new Blob([toSrt(caps.map((c) => ({ start: c.start, end: c.end, text: c.c.loop > 1 ? `${c.c.text} ×${c.c.loop}` : c.c.text })))], {
-      type: "application/x-subrip",
-    });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `thank-you-for-watching-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.srt`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  };
 
   const last = caps[caps.length - 1];
   const tally = Object.values(
@@ -259,32 +294,40 @@ export default function App() {
               {t.stop}
             </button>
           ) : (
-            <button className="primary" onClick={() => begin(source)} disabled={phase === "loading"}>
+            <button className="primary" onClick={() => begin()} disabled={phase === "loading"}>
               {t.resume}
             </button>
           )}
-          <div className="seg" role="group" aria-label="Source">
-            {(["mic", "room"] as Source[]).map((s) => (
-              <button
-                key={s}
-                className={source === s ? "on" : ""}
-                onClick={() => (phase === "live" ? begin(s) : setSource(s))}
-                aria-pressed={source === s}
-              >
-                {s === "mic" ? t.mic : t.room}
+          <div className="input">
+            <Meter src={lis} on={phase === "live" || phase === "loading"} label={t.level} />
+            <label className="gain">
+              <span>{t.gain}</span>
+              <input
+                type="range"
+                min={GAIN_MIN}
+                max={GAIN_MAX}
+                step={1}
+                value={gain}
+                onChange={(e) => changeGain(Number(e.target.value))}
+                aria-valuetext={`${gain} dB`}
+              />
+              <b>{gain > 0 ? `+${gain}` : gain} dB</b>
+            </label>
+            <div className="autoRow">
+              <button className={`switch ${auto ? "on" : ""}`} role="switch" aria-checked={auto} onClick={toggleAuto}>
+                <i />
+                {t.auto}
               </button>
-            ))}
+              <AutoGain src={lis} on={auto && phase === "live"} />
+            </div>
           </div>
           <div className="seg" role="group" aria-label={t.hearingIn}>
             {(["japanese", "english"] as AsrLang[]).map((l) => (
               <button key={l} className={asrLang === l ? "on" : ""} onClick={() => setAsrLang(l)} aria-pressed={asrLang === l}>
-                {l === "japanese" ? "JA" : "EN"}
+                {l === "japanese" ? t.ja : t.en}
               </button>
             ))}
           </div>
-          <button className="ghost" onClick={saveSrt} disabled={!caps.length}>
-            {t.srt}
-          </button>
           {err && phase !== "error" && <p className="err">{err}</p>}
         </footer>
       </main>
@@ -297,18 +340,19 @@ export default function App() {
             <p className="lead">{t.lead}</p>
             <p className="sub">{t.sub}</p>
             {phase === "loading" ? (
-              <div className="loadBar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-                <span style={{ transform: `scaleX(${pct / 100})` }} />
-                <b>{pct && pct < 99 ? t.loading(pct) : t.preparing}</b>
-              </div>
+              <>
+                <div className="loadBar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                  <span style={{ transform: `scaleX(${pct / 100})` }} />
+                  <b>{pct && pct < 99 ? t.loading(pct) : t.preparing}</b>
+                </div>
+                <div className="introMeter">
+                  <Meter src={lis} on label={t.micOn} />
+                </div>
+              </>
             ) : (
               <div className="starts">
-                <button className="primary" onClick={() => begin("mic")}>
+                <button className="primary" onClick={() => begin()}>
                   {t.startMic}
-                </button>
-                <button className="ghost" onClick={() => begin("room")}>
-                  {t.startRoom}
-                  <small>{t.roomNote}</small>
                 </button>
               </div>
             )}
@@ -380,4 +424,56 @@ function Static() {
     return () => cancelAnimationFrame(raf);
   }, []);
   return <canvas ref={ref} className="static" aria-hidden />;
+}
+
+/** Live input level: a bar with a short peak hold, and the level in dBFS. Updated outside React, ~30 fps. */
+function Meter({ src, on, label }: { src: React.RefObject<Listener | null>; on: boolean; label: string }) {
+  const bar = useRef<HTMLSpanElement>(null);
+  const peak = useRef<HTMLSpanElement>(null);
+  const val = useRef<HTMLElement>(null);
+  useEffect(() => {
+    let raf = 0, last = 0, hold = 0, holdT = 0, shown = -120, n = 0;
+    const pos = (db: number) => Math.max(0, Math.min(1, (db + 90) / 90)); // −90…0 dBFS
+    const tick = (ts: number) => {
+      raf = requestAnimationFrame(tick);
+      if (ts - last < 33) return;
+      last = ts;
+      const db = on && src.current ? src.current.level() : -120;
+      shown = Math.max(db, shown - 1.5); // fast attack, slow release
+      if (shown > hold || ts - holdT > 1200) {
+        hold = shown;
+        holdT = ts;
+      }
+      if (bar.current) bar.current.style.transform = `scaleX(${pos(shown)})`;
+      if (peak.current) peak.current.style.left = `${pos(hold) * 100}%`;
+      if (val.current && ++n % 6 === 0) val.current.textContent = shown > -119 ? `${shown.toFixed(0)} dB` : "—";
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [on, src]);
+  return (
+    <div className="meter" aria-label={label}>
+      <span className="ml">{label}</span>
+      <span className="track">
+        <span className="fill" ref={bar} />
+        <span className="peak" ref={peak} />
+      </span>
+      <b ref={val}>—</b>
+    </div>
+  );
+}
+
+/** How much the automatic level is lifting the room right now (e.g. "+18 dB"). */
+function AutoGain({ src, on }: { src: React.RefObject<Listener | null>; on: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (!ref.current) return;
+      const g = on && src.current ? src.current.auto() : 1;
+      const db = 20 * Math.log10(g);
+      ref.current.textContent = on ? `${db >= 0 ? "+" : ""}${db.toFixed(0)} dB` : "";
+    }, 300);
+    return () => clearInterval(id);
+  }, [on, src]);
+  return <span className="autoVal" ref={ref} />;
 }
