@@ -1,0 +1,376 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DICT, type Lang } from "@/lib/i18n";
+import { Asr, type AsrLang } from "@/lib/asr";
+import { CHUNK_S, listen, type Listener, type Source } from "@/lib/audio";
+import { clean, clock, gloss, toSrt, type Clean } from "@/lib/text";
+
+type Phase = "intro" | "loading" | "live" | "paused" | "error";
+
+interface Caption {
+  id: number;
+  start: number; // seconds since listening began
+  end: number;
+  raw: string;
+  c: Clean;
+  gloss: string | null;
+  db: number;
+  lang: AsrLang;
+}
+
+export default function App() {
+  const [lang, setLang] = useState<Lang>("en");
+  const t = DICT[lang];
+  const [phase, setPhase] = useState<Phase>("intro");
+  const [pct, setPct] = useState(0);
+  const [err, setErr] = useState<string | null>(null);
+  const [source, setSource] = useState<Source>("room");
+  const [asrLang, setAsrLang] = useState<AsrLang>("japanese");
+  const [caps, setCaps] = useState<Caption[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [about, setAbout] = useState(false);
+
+  const asr = useRef<Asr | null>(null);
+  const lis = useRef<Listener | null>(null);
+  const t0 = useRef(0);
+  const offset = useRef(0); // seconds accumulated before the current run
+  const asrLangRef = useRef(asrLang);
+  asrLangRef.current = asrLang;
+  const wake = useRef<{ release(): Promise<void> } | null>(null);
+
+  // language of the interface
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem("tyfw.lang");
+      if (v === "en" || v === "ja") setLang(v);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    try {
+      localStorage.setItem("tyfw.lang", lang);
+    } catch {
+      /* ignore */
+    }
+  }, [lang]);
+
+  const now = () => offset.current + (performance.now() - t0.current) / 1000;
+
+  const onChunk = useCallback((audio: Float32Array, db: number) => {
+    const a = asr.current;
+    if (!a || a.busy) return; // drop: never queue up work on a slow device
+    const end = now();
+    const start = Math.max(0, end - CHUNK_S);
+    const l = asrLangRef.current;
+    setBusy(true);
+    a.run(audio, l)
+      .then(({ text }) => {
+        const c = clean(text);
+        if (!c.text) return;
+        setCaps((xs) => [...xs, { id: xs.length + 1, start, end, raw: text, c, gloss: gloss(c), db, lang: l }].slice(-500));
+      })
+      .catch(() => {})
+      .finally(() => setBusy(false));
+  }, []);
+
+  const stopListening = useCallback(() => {
+    if (lis.current) {
+      offset.current = now();
+      lis.current.stop();
+      lis.current = null;
+    }
+    wake.current?.release().catch(() => {});
+    wake.current = null;
+  }, []);
+
+  const begin = useCallback(
+    async (src: Source) => {
+      setErr(null);
+      setSource(src);
+      try {
+        if (!asr.current) {
+          setPhase("loading");
+          const a = new Asr(setPct);
+          asr.current = a;
+          await a.load();
+        }
+      } catch {
+        asr.current?.dispose();
+        asr.current = null;
+        setErr(t.failed);
+        setPhase("error");
+        return;
+      }
+      try {
+        stopListening();
+        lis.current = await listen(src, onChunk);
+        t0.current = performance.now();
+        setPhase("live");
+        try {
+          wake.current = (await (navigator as Navigator & { wakeLock?: { request(k: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock?.request("screen")) ?? null;
+        } catch {
+          /* wake lock not allowed */
+        }
+      } catch {
+        setErr(t.micDenied);
+        setPhase(asr.current ? "paused" : "intro");
+      }
+    },
+    [onChunk, stopListening, t.failed, t.micDenied],
+  );
+
+  // kiosk: ?autostart=room starts the empty room without a tap (for exhibitions)
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get("autostart") === "room") begin("room");
+    return () => {
+      stopListening();
+      asr.current?.dispose();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // pause in the background to save battery
+  useEffect(() => {
+    const on = () => {
+      if (document.hidden && lis.current) {
+        stopListening();
+        setPhase("paused");
+      }
+    };
+    document.addEventListener("visibilitychange", on);
+    return () => document.removeEventListener("visibilitychange", on);
+  }, [stopListening]);
+
+  // clock
+  useEffect(() => {
+    if (phase !== "live") return;
+    const id = window.setInterval(() => setElapsed(now()), 500);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  const saveSrt = () => {
+    const blob = new Blob([toSrt(caps.map((c) => ({ start: c.start, end: c.end, text: c.c.loop > 1 ? `${c.c.text} ×${c.c.loop}` : c.c.text })))], {
+      type: "application/x-subrip",
+    });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `thank-you-for-watching-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.srt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+
+  const last = caps[caps.length - 1];
+  const tally = Object.values(
+    caps.reduce<Record<string, { text: string; n: number }>>((m, c) => {
+      (m[c.c.key] ??= { text: c.c.text, n: 0 }).n++;
+      return m;
+    }, {}),
+  )
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 3);
+  const intro = phase === "intro" || phase === "loading" || (phase === "error" && !asr.current);
+
+  return (
+    <div className={`app phase-${phase}`}>
+      <header className="top">
+        <span className="mark">thank you for watching</span>
+        <nav>
+          <button onClick={() => setLang(lang === "en" ? "ja" : "en")} lang={lang === "en" ? "ja" : "en"}>
+            {t.langLabel}
+          </button>
+          <button onClick={() => setAbout(true)}>{t.about}</button>
+        </nav>
+      </header>
+
+      <main className="main">
+        <section className="player" aria-label="Player">
+          <div className="screen">
+            <Grain src={lis} on={phase === "live"} />
+            {phase === "live" && <span className="liveBadge">● {t.live}</span>}
+            <div className="caption" aria-live="polite">
+              {last ? (
+                <span key={last.id} className="cap">
+                  <span className="line">
+                    {last.c.text}
+                    {last.c.loop > 1 && <i> ×{last.c.loop}</i>}
+                  </span>
+                  {last.gloss && lang === "en" && <small>{last.gloss}</small>}
+                </span>
+              ) : phase === "live" ? (
+                <span className="cap idle">
+                  <span className="line">{t.listening}</span>
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div className="bar">
+            <span className={`dot ${phase === "live" ? "on" : ""}`} />
+            <span className="time">{clock(elapsed)}</span>
+            <span className="cc">CC</span>
+            <span className="busy">{busy ? t.thinking : ""}</span>
+            <span className="model">whisper-tiny · {asrLang === "japanese" ? "ja" : "en"}</span>
+          </div>
+        </section>
+
+        <section className="log" aria-label={t.log}>
+          <div className="logHead">
+            <span>{t.log}</span>
+            {tally.length > 0 && (
+              <span className="tally">
+                {t.heardMost}:{" "}
+                {tally.map((x) => (
+                  <b key={x.text}>
+                    {x.text} {t.times(x.n)}
+                  </b>
+                ))}
+              </span>
+            )}
+          </div>
+          <ol reversed>
+            {caps.length === 0 && <li className="empty">{t.empty}</li>}
+            {[...caps].reverse().map((c) => (
+              <li key={c.id}>
+                <time>{clock(c.start)}</time>
+                <span>
+                  {c.c.text}
+                  {c.c.loop > 1 && <i> ×{c.c.loop}</i>}
+                  {c.gloss && lang === "en" && <small>{c.gloss}</small>}
+                </span>
+                <em>{c.db.toFixed(0)} dB</em>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <footer className="controls">
+          {phase === "live" ? (
+            <button
+              className="primary"
+              onClick={() => {
+                stopListening();
+                setPhase("paused");
+              }}
+            >
+              ■ {t.stop}
+            </button>
+          ) : (
+            <button className="primary" onClick={() => begin(source)} disabled={phase === "loading"}>
+              ● {t.resume}
+            </button>
+          )}
+          <div className="seg" role="group" aria-label="Source">
+            {(["mic", "room"] as Source[]).map((s) => (
+              <button
+                key={s}
+                className={source === s ? "on" : ""}
+                onClick={() => (phase === "live" ? begin(s) : setSource(s))}
+                aria-pressed={source === s}
+              >
+                {s === "mic" ? t.mic : t.room}
+              </button>
+            ))}
+          </div>
+          <div className="seg" role="group" aria-label={t.hearingIn}>
+            {(["japanese", "english"] as AsrLang[]).map((l) => (
+              <button key={l} className={asrLang === l ? "on" : ""} onClick={() => setAsrLang(l)} aria-pressed={asrLang === l}>
+                {l === "japanese" ? "JA" : "EN"}
+              </button>
+            ))}
+          </div>
+          <button className="ghost" onClick={saveSrt} disabled={!caps.length}>
+            {t.srt}
+          </button>
+          {err && phase !== "error" && <p className="err">{err}</p>}
+        </footer>
+      </main>
+
+      {intro && (
+        <section className="intro">
+          <div className="introInner">
+            <h1>thank you for watching</h1>
+            <p className="lead">{t.lead}</p>
+            <p className="sub">{t.sub}</p>
+            {phase === "loading" ? (
+              <div className="loadBar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+                <span style={{ transform: `scaleX(${pct / 100})` }} />
+                <b>{pct ? t.loading(pct) : t.preparing}</b>
+              </div>
+            ) : (
+              <div className="starts">
+                <button className="primary" onClick={() => begin("mic")}>
+                  {t.startMic}
+                </button>
+                <button className="ghost" onClick={() => begin("room")}>
+                  {t.startRoom}
+                  <small>{t.roomNote}</small>
+                </button>
+              </div>
+            )}
+            {err && <p className="err">{err}</p>}
+            <p className="notice">{t.notice}</p>
+          </div>
+        </section>
+      )}
+
+      {about && (
+        <div className="about" role="dialog" aria-modal="true" aria-label={t.aboutTitle}>
+          <div className="aboutInner">
+            <header>
+              <h2>{t.aboutTitle}</h2>
+              <button onClick={() => setAbout(false)} aria-label={t.close}>
+                ×
+              </button>
+            </header>
+            <h3>thank you for watching</h3>
+            {t.statement.map((s, i) => (
+              <p key={i}>{s}</p>
+            ))}
+            <p className="credits">{t.credits}</p>
+            <p className="credits">
+              Concept &amp; development:{" "}
+              <a href="https://www.mako-bouzu.com" target="_blank" rel="noopener noreferrer">
+                Makoto Amano
+              </a>
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Low-resolution film grain; denser when the room is louder. 12 fps to spare the battery. */
+function Grain({ src, on }: { src: React.RefObject<Listener | null>; on: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const W = 96, H = 54;
+    c.width = W;
+    c.height = H;
+    const g = c.getContext("2d")!;
+    const img = g.createImageData(W, H);
+    let raf = 0;
+    let last = 0;
+    const draw = (ts: number) => {
+      raf = requestAnimationFrame(draw);
+      if (ts - last < 83) return;
+      last = ts;
+      const db = on ? (src.current?.level() ?? -120) : -120;
+      const k = Math.max(0.05, Math.min(0.65, (db + 80) / 100));
+      for (let i = 0; i < W * H; i++) {
+        const v = Math.random() * 255 * k;
+        img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = v;
+        img.data[i * 4 + 3] = 255;
+      }
+      g.putImageData(img, 0, 0);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(raf);
+  }, [on, src]);
+  return <canvas ref={ref} className="grain" aria-hidden />;
+}

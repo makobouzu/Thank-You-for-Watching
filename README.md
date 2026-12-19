@@ -1,1 +1,108 @@
-# Thank-You-for-Watching
+# Thank You for Watching
+
+**A speech-recognition AI is listening to the silence around you.**
+
+音声認識AI(Whisper)に、マイクで拾った部屋の静けさや環境音だけを聞かせ続け、書き起こされた「存在しない声」を字幕として表示・記録するWebアプリです。何も聞かせないとき、Whisper は「ご視聴ありがとうございました」「お疲れ様でした」「(音楽)」「you」といった、学習元の動画字幕の名残を書き起こします。
+
+- 英語がデフォルトで、右上のボタンで日本語に切り替えられます。認識する言語(JA / EN)は画面下で別に選べます
+- スマホ1画面で完結します(書き起こしの一覧だけが中でスクロールします)
+- **音声認識はすべてブラウザ内で動きます。音声も文字もどこにも送信しません。** 外部から取得するのは、Hugging Face のモデルファイル(初回のみ約40MB、以後は端末にキャッシュ)だけです
+
+## 体験
+
+1. 入口で「マイクで聞く」か「誰もいない部屋を聞く」(マイクなし)を選びます
+2. 黒い映像フレームに字幕が出ます。8秒ごとに、その間の音を書き起こします
+3. 画面下に書き起こしの一覧(時刻・入力レベル dBFS)と「よく聞こえた言葉」が溜まっていきます
+4. `.SRT を保存` で、聞こえたものを字幕ファイルとして書き出せます(動画編集ソフトにそのまま読み込めます)
+
+- **誰もいない部屋**:約 −65 dBFS のごく小さなホワイトノイズを合成して聞かせます。検証で「ご視聴ありがとうございました」が出た条件です
+- **マイク**:ブラウザのエコーキャンセル・ノイズ抑制・自動ゲインをすべて切って、部屋の音をそのまま聞かせます
+- 同じ言葉が止まらなくなるループ(「お疲れ様で、お疲れ様で、…」)は「お疲れ様で ×40」のようにまとめて表示します
+- 英語表示のときは、よく出る日本語の幻聴に英訳(黄色)を添えます
+- タブを裏に回すと自動で止まります(電池の節約)。聞いている間は画面が消えないようにします(Wake Lock)
+
+### 展示用
+
+`/?autostart=room` を開くと、タップなしで「誰もいない部屋」を聞き始めます(キオスク端末向け)。
+
+## 検証結果(2026-12-19、Vercel Sandbox / Node.js、transformers.js 3.8.1、q8)
+
+| 入力(10秒) | whisper-tiny / 日本語 | whisper-base / 英語 | whisper-small / 英語 |
+|---|---|---|---|
+| デジタル無音 | お疲れ様で、お疲れ様で、…(ループ) | you | you |
+| ホワイトノイズ −60 dB | ご視聴ありがとうございました | [BLANK_AUDIO] / [silence] | [BLANK_AUDIO] |
+| ホワイトノイズ −40 dB | ご視聴ありがとうございました / ループ | [water flowing] | [Birds chirping] / [Breathing] |
+| ピンク・ブラウンノイズ | ご視聴ありがとうございました | (wind blowing) | [no audio] |
+| 50 Hz ハム | お疲れ様でした。 | [BLANK_AUDIO] | [silence] |
+| 合成の街の雑音 | (音楽) / ループ | (gun shots) | [Bell ringing] / (clock ticking) |
+
+本作は、一番軽くて(約40MB)一番よく幻聴を出す **whisper-tiny** を使っています。
+
+## 技術構成
+
+- Next.js 16(App Router)/ React 19 / TypeScript
+- 音声認識:[Transformers.js](https://github.com/huggingface/transformers.js) 3.8.1 + ONNX Runtime Web(wasm)。モデルは `onnx-community/whisper-tiny`(q8)
+  - `scripts/vendor.mjs` が、ビルド前に `node_modules` から transformers.js のブラウザ版と ONNX Runtime の wasm を `public/vendor/<version>/` にコピーします。コードは CDN から読まず、すべて自前のドメインから配信します
+  - 認識は Web Worker(`public/asr-worker.js`)で行い、画面は固まりません。処理が追いつかないときは古い区間を捨てるので、遅い端末でも溜まりません
+- 音声入力:AudioWorklet(`public/capture-worklet.js`)で取り込み、16 kHz に変換します
+- 映像:96×54 px のフィルムグレインを 12 fps で描きます(入力が大きいほど濃くなります)
+
+```
+public/
+  asr-worker.js        Whisper を動かす Web Worker
+  capture-worklet.js   マイクの取り込み
+  vendor/<version>/    ビルド時にコピー(Git管理外)
+scripts/vendor.mjs     transformers.js と ONNX Runtime をコピー
+src/
+  app/                 layout / page / globals.css / OGP画像・アイコン
+  components/App.tsx   画面全体
+  lib/asr.ts           Worker とのやり取り
+  lib/audio.ts         マイク・誰もいない部屋・リサンプリング
+  lib/text.ts          ループの整理・英訳・SRT
+  lib/i18n.ts          英語・日本語のテキスト
+tests/                 テキスト処理のユニットテスト
+```
+
+## ローカルで動かす
+
+```bash
+node -v            # 22.x
+corepack enable
+yarn install       # 初回に yarn.lock が生成されるのでコミットしてください
+yarn dev           # http://localhost:3000(predev で vendor がコピーされます)
+yarn test
+```
+
+マイクは `localhost` か HTTPS でしか使えません。スマホ実機では Vercel のプレビューURLで確認するのが簡単です。
+
+## デプロイ(Vercel)
+
+`main` にプッシュすると自動でビルド・公開されます。必須の環境変数はありません。
+
+| 変数 | 必須 | 内容 |
+|---|---|---|
+| `NEXT_PUBLIC_SITE_URL` | 任意 | OGP用の絶対URL |
+| `EMBED_ALLOWED_ORIGINS` | 任意 | iframe 埋め込みを許可するオリジン(スペース区切り)。埋め込む側の `<iframe>` にも `allow="microphone; screen-wake-lock"` が必要です |
+
+## セキュリティ・プライバシー
+
+- サーバー処理・DB はありません。音声と書き起こしは端末のメモリ内だけにあり、ページを閉じると消えます
+- CSP:`default-src 'self'`。スクリプトは自ドメインのみ(wasm の実行に `'wasm-unsafe-eval'`)、通信先は自ドメインと Hugging Face(モデルの取得)のみです。ほかに `X-Content-Type-Options`、`Referrer-Policy`、`Permissions-Policy`(マイクは自ドメインのみ、カメラ・位置情報は無効)、`COOP` を設定しています
+- モデルは Hugging Face から取得します。完全に自前にしたい場合は、モデルファイルを Vercel Blob などに置いて `asr-worker.js` の `env.remoteHost` を変えてください
+
+### TODO(手動作業)
+
+- [ ] `yarn install` を一度実行し、生成された `yarn.lock` をコミットする
+- [ ] スマホ実機(iPhone Safari / Android Chrome)で、マイクの許可と読み込み時間を確認する
+- [ ] ドメインを決めたら Vercel で設定する
+- [ ] 展示で使う場合は、`/?autostart=room` をキオスク端末で開き、数時間動かし続けて安定性を確認する
+
+## 今後の拡張案
+
+- 幻聴アーカイブ:書き起こされた言葉だけ(音声なし)を、場所と時刻付きで匿名で集めて地図にする(Firebase、App Check、レート制限)
+- 展示版:誰もいない展示室のマイクで聞き続け、壁に字幕を投影する
+- モデル比較:tiny / base / small を切り替えて、モデルの大きさで「聞こえるもの」がどう変わるかを見せる
+
+---
+
+Concept & development: [Makoto Amano](https://www.mako-bouzu.com) · Speech model: Whisper (OpenAI, MIT License) via Transformers.js
