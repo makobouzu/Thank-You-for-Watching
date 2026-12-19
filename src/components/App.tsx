@@ -297,7 +297,7 @@ export default function App() {
             {phase === "loading" ? (
               <div className="loadBar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
                 <span style={{ transform: `scaleX(${pct / 100})` }} />
-                <b>{pct ? t.loading(pct) : t.preparing}</b>
+                <b>{pct && pct < 99 ? t.loading(pct) : t.preparing}</b>
               </div>
             ) : (
               <div className="starts">
