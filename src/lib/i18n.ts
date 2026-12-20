@@ -36,6 +36,7 @@ const en = {
   thinking: "transcribing…",
   took: (s: string) => `${s} s`,
   aboutTitle: "About the work",
+  creditTitle: "Credits",
   statement: [
     "Automatic speech recognition (ASR) and machine translation models learn from vast pairings of audio and text, much of it derived from the subtitles of video platforms. Rather than describing the input as it is, they output the sequence most plausible under their training data. Fed silence, Whisper, one of the most widely used models, is known to produce utterances that never occurred: “Thank you for watching.” “Please subscribe.”",
     "This work feeds the model nothing but silence and the ambient sound of the room, and keeps presenting its transcription and translation. Stock phrases appearing where no one speaks, ambient sounds misheard as words, meanings that drift in translation: what surfaces on the screen is not the sound of the room but the traces of the platforms inscribed in the training data, the habits and errors of machine recognition and translation themselves.",
@@ -78,6 +79,7 @@ const ja: Dict = {
   thinking: "書き起こし中…",
   took: (s) => `${s} 秒`,
   aboutTitle: "作品について",
+  creditTitle: "クレジット",
   statement: [
     "自動音声認識(ASR)や機械翻訳のモデルは、大量の音声とテキストの対応関係から学習される。その学習データの多くは動画プラットフォームの字幕に由来しており、モデルは入力をそのまま記述するのではなく、学習データ上でもっともらしい系列を出力する。広く用いられているWhisperに無音を入力すると、「ご視聴ありがとうございました」「チャンネル登録お願いします」といった、存在しない発話が生成されることが知られている。",
     "本作品は、無音と室内の環境音のみをモデルに入力し、その書き起こしと翻訳を提示し続ける。発話のない区間に現れる定型句、環境音の聞き違い、翻訳の過程で生じる意味のずれ。画面上に現れるのは室内の音ではなく、学習データに刻まれたプラットフォームの痕跡であり、AIによる認識と翻訳の癖や誤差そのものである。",
