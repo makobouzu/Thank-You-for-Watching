@@ -6,8 +6,8 @@ export const SITE_DESCRIPTION =
   "A speech-recognition AI listens to the silence around you, writes down what it hears and translates it, bringing out the habits and errors of machine listening.";
 
 const en = {
-  lead: "A speech-recognition AI is listening to the silence around you.",
-  sub: "Leave it running. It writes down everything it hears.",
+  lead: "A speech-recognition AI is listening to the sound around you.",
+  sub: "Leave your device where it is. It writes down everything it hears.",
   startMic: "Listen with your microphone",
   notice: "First time only: downloads a 40 MB speech model (Whisper tiny), then cached. On devices with WebGPU a larger model loads quietly in the background. Your audio never leaves this device.",
   loading: (pct: number) => `Loading the model… ${pct}%`,
@@ -49,8 +49,8 @@ const en = {
 type Dict = typeof en;
 
 const ja: Dict = {
-  lead: "音声認識AIが、あなたのまわりの静けさを聞いています。",
-  sub: "そのまま置いておいてください。聞こえたものをすべて書き起こします。",
+  lead: "音声認識AIが、あなたのまわりの環境音を聞いています。",
+  sub: "デバイスをそのまま置いておいてください。聞こえたものをすべて書き起こします。",
   startMic: "マイクで聞く",
   notice: "初回のみ40MBの音声認識モデル(Whisper tiny)をダウンロードし、以降は端末に保存されます。WebGPU対応端末では、より大きいモデルを裏で読み込んで切り替えます。音声が端末の外に出ることはありません。",
   loading: (pct) => `モデルを読み込み中… ${pct}%`,
