@@ -29,6 +29,15 @@ export default function App() {
       setEmbedded(true);
     }
   }, []);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    // a small embed (a portfolio thumbnail such as 280×360) shows a poster with a link to the full work instead
+    if (!embedded) return;
+    const fit = () => setCompact(window.innerWidth < 480 || window.innerHeight < 560);
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [embedded]);
   const t = DICT[lang];
   const [phase, setPhase] = useState<Phase>("intro");
   const [pct, setPct] = useState(0);
@@ -266,6 +275,20 @@ export default function App() {
     .sort((a, b) => b.n - a.n)
     .slice(0, 3);
   const intro = phase === "intro" || phase === "loading" || (phase === "error" && !asr.current);
+
+  if (compact)
+    return (
+      <div className="embedPoster">
+        <Static />
+        <div className="embedCard">
+          <h1>Thank You for Watching</h1>
+          <p>{t.lead}</p>
+          <a className="primary" href="/" target="_blank" rel="noopener">
+            {t.openTab}
+          </a>
+        </div>
+      </div>
+    );
 
   return (
     <div className={`app phase-${phase}`}>
