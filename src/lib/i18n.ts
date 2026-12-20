@@ -3,7 +3,7 @@ export type Lang = "en" | "ja";
 export const SITE_TITLE = "Thank You for Watching";
 /** ≤ 200 chars — X / social cards */
 export const SITE_DESCRIPTION =
-  "A speech-recognition AI listens to the silence around you, writes down what it hears and translates it, bringing out the habits and errors of machine listening.";
+  "A speech-recognition AI listens to the sound around you, transcribing and translating it, and writes down what it has learned to expect.";
 
 const en = {
   lead: "A speech-recognition AI is listening to the sound around you.",
