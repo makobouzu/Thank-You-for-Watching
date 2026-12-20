@@ -111,6 +111,9 @@ a { color: var(--fg); }
 .intro { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; overflow: auto; background: #111; padding: calc(var(--sat) + 24px) 16px calc(var(--sab) + 24px); }
 .static { position: fixed; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .introInner { position: relative; width: min(520px, 100%); background: #000; padding: clamp(24px, 6vw, 48px) clamp(24px, 6vw, 48px) clamp(24px, 5vw, 32px); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06); }
+.introNav { position: absolute; z-index: 2; top: calc(var(--sat) + 8px); right: 16px; display: flex; gap: 8px; padding: 0 8px; background: #111; }
+.introNav button { min-height: 40px; padding: 0 8px; font-size: 16px; color: var(--fg); white-space: nowrap; line-height: 24px; }
+.introNav button:hover { color: var(--fg, #fff); }
 .intro h1 { font-weight: 500; font-size: clamp(36px, 10.5vw, 60px); line-height: 1.02; letter-spacing: -0.035em; margin: 0 0 16px; }
 .intro .lead { font-size: 16px; line-height: 24px; margin: 0 0 8px; }
 .intro .sub { color: var(--muted); font-size: 16px; line-height: 24px; margin: 0 0 24px; }

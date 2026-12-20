@@ -381,6 +381,12 @@ export default function App() {
       {intro && (
         <section className="intro">
           <Static />
+          <nav className="introNav">
+            <button onClick={() => setLang(lang === "en" ? "ja" : "en")} lang={lang === "en" ? "ja" : "en"}>
+              {t.langLabel}
+            </button>
+            <button onClick={() => setAbout(true)}>{t.about}</button>
+          </nav>
           <div className="introInner">
             <h1>Thank You for Watching</h1>
             <p className="lead">{t.lead}</p>
