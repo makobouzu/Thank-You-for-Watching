@@ -6,7 +6,8 @@ import type { NextConfig } from "next";
  *   (e.g. "https://www.mako-bouzu.com"). Unset = no site may embed it.
  *   The parent must also allow the mic on the tag: <iframe allow="microphone; screen-wake-lock">.
  */
-const origins = (process.env.EMBED_ALLOWED_ORIGINS ?? "").split(/[\s,]+/).filter(Boolean);
+// The artist's portfolio may always embed the work; EMBED_ALLOWED_ORIGINS adds more.
+const origins = ["https://www.mako-bouzu.com", "https://mako-bouzu.com", ...(process.env.EMBED_ALLOWED_ORIGINS ?? "").split(/[\s,]+/).filter(Boolean)];
 const frameAncestors = origins.length ? `'self' ${origins.join(" ")}` : "'self'";
 const allowList = origins.length ? `(self ${origins.map((o) => `"${o}"`).join(" ")})` : "(self)";
 

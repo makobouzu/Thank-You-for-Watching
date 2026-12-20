@@ -21,6 +21,14 @@ interface Caption {
 
 export default function App() {
   const [lang, setLang] = useState<Lang>("en");
+  const [embedded, setEmbedded] = useState(false);
+  useEffect(() => {
+    try {
+      setEmbedded(window.self !== window.top);
+    } catch {
+      setEmbedded(true);
+    }
+  }, []);
   const t = DICT[lang];
   const [phase, setPhase] = useState<Phase>("intro");
   const [pct, setPct] = useState(0);
@@ -406,9 +414,17 @@ export default function App() {
               </>
             ) : (
               <div className="starts">
-                <button className="primary" onClick={() => begin()}>
-                  {t.startMic}
-                </button>
+                {embedded ? (
+                  // Inside an <iframe> (e.g. a portfolio page) the microphone and the multi-threaded model are not
+                  // available, so the work opens full size in its own tab.
+                  <a className="primary" href="/" target="_blank" rel="noopener">
+                    {t.openTab}
+                  </a>
+                ) : (
+                  <button className="primary" onClick={() => begin()}>
+                    {t.startMic}
+                  </button>
+                )}
               </div>
             )}
             {err && <p className="err">{err}</p>}

@@ -78,6 +78,7 @@ a { color: var(--fg); }
 .controls { flex: none; display: grid; grid-template-columns: 1fr; gap: 8px; }
 .primary, .ghost { min-height: 48px; padding: 0 16px; font-size: 16px; font-weight: 500; white-space: nowrap; border-radius: 24px; line-height: 24px; }
 .primary { background: var(--fg); color: #0f0f0f; }
+a.primary { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .ghost { background: var(--soft); }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--soft); border-radius: 24px; padding: 8px; }
 .seg button { min-height: 40px; font-size: 12px; color: var(--muted); border-radius: 16px; line-height: 16px; }
