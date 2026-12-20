@@ -39,7 +39,7 @@ const en = {
   creditTitle: "Credits",
   statement: [
     "Automatic speech recognition (ASR) and machine translation models learn from vast pairings of audio and text, much of it derived from the subtitles of video platforms. Rather than describing the input as it is, they output the sequence most plausible under their training data. Fed silence, Whisper, one of the most widely used models, is known to produce utterances that never occurred: “Thank you for watching.” “Please subscribe.”",
-    "This work takes in the sound of the space around the viewer through the microphone, and keeps presenting the model’s transcription and translation. Stock phrases appearing where no one speaks, ambient sounds misheard as words, meanings that drift in translation: what surfaces on the screen is not only the sound of the space but the traces of the platforms inscribed in the training data, the habits and errors of machine recognition and translation themselves.",
+    "This work takes in the sound of the space around the viewer through the microphone, and keeps presenting the model’s transcription and translation. Stock phrases appearing where no one speaks, ambient sounds misheard as words, meanings that drift in translation: what surfaces on the screen is not only the sound of the space but also the traces of the platforms inscribed in the training data, the habits and errors of machine recognition and translation themselves.",
     "Such systems are already used to generate captions, medical records and meeting minutes. When the input is “nothing”, what are they adding to the world?",
   ],
   credits:
