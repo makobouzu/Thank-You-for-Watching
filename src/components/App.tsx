@@ -409,7 +409,6 @@ export default function App() {
               </div>
             )}
             {err && <p className="err">{err}</p>}
-            <p className="notice">{t.notice}</p>
           </div>
         </section>
       )}
@@ -436,6 +435,7 @@ export default function App() {
                 </a>
               </dd>
             </dl>
+            <p className="credits">{t.notice}</p>
             <p className="credits">{t.credits}</p>
           </div>
         </div>

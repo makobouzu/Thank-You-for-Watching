@@ -39,7 +39,7 @@ const en = {
   creditTitle: "Credits",
   statement: [
     "Automatic speech recognition (ASR) and machine translation models learn from vast pairings of audio and text, much of it derived from the subtitles of video platforms. Rather than describing the input as it is, they output the sequence most plausible under their training data. Fed silence, Whisper, one of the most widely used models, is known to produce utterances that never occurred: “Thank you for watching.” “Please subscribe.”",
-    "This work feeds the model nothing but silence and the ambient sound of the room, and keeps presenting its transcription and translation. Stock phrases appearing where no one speaks, ambient sounds misheard as words, meanings that drift in translation: what surfaces on the screen is not the sound of the room but the traces of the platforms inscribed in the training data, the habits and errors of machine recognition and translation themselves.",
+    "This work takes in the sound of the space around the viewer through the microphone, and keeps presenting the model’s transcription and translation. Stock phrases appearing where no one speaks, ambient sounds misheard as words, meanings that drift in translation: what surfaces on the screen is not only the sound of the space but the traces of the platforms inscribed in the training data, the habits and errors of machine recognition and translation themselves.",
     "Such systems are already used to generate captions, medical records and meeting minutes. When the input is “nothing”, what are they adding to the world?",
   ],
   credits:
@@ -82,7 +82,7 @@ const ja: Dict = {
   creditTitle: "クレジット",
   statement: [
     "自動音声認識(ASR)や機械翻訳のモデルは、大量の音声とテキストの対応関係から学習される。その学習データの多くは動画プラットフォームの字幕に由来しており、モデルは入力をそのまま記述するのではなく、学習データ上でもっともらしい系列を出力する。広く用いられているWhisperに無音を入力すると、「ご視聴ありがとうございました」「チャンネル登録お願いします」といった、存在しない発話が生成されることが知られている。",
-    "本作品は、無音と室内の環境音のみをモデルに入力し、その書き起こしと翻訳を提示し続ける。発話のない区間に現れる定型句、環境音の聞き違い、翻訳の過程で生じる意味のずれ。画面上に現れるのは室内の音ではなく、学習データに刻まれたプラットフォームの痕跡であり、AIによる認識と翻訳の癖や誤差そのものである。",
+    "本作品は、鑑賞者のいる空間の音をマイクから取り込み、モデルによる書き起こしと翻訳を提示し続ける。発話のない区間に現れる定型句、環境音の聞き違い、翻訳の過程で生じる意味のずれ。画面上に現れるのはその場の音だけではなく、学習データに刻まれたプラットフォームの痕跡であり、AIによる認識と翻訳の癖や誤差そのものである。",
     "こうしたシステムはすでに、字幕生成や医療記録、議事録の作成に用いられている。入力が「何もない」とき、それらは世界に何を書き足しているのだろうか。",
   ],
   credits:
