@@ -110,6 +110,9 @@ export default function App() {
   const better = useRef<Asr | null>(null);
   const upgrade = useCallback(() => {
     if (better.current) return;
+    // Phones and tablets stay on the small model: two Whisper models at once can exceed the browser's memory
+    // there, and iOS then reloads the page.
+    if (isHandheld()) return;
     const b = new Asr(() => {});
     better.current = b;
     b.load("best")
@@ -552,4 +555,11 @@ function AutoGain({ src, on }: { src: React.RefObject<Listener | null>; on: bool
     return () => clearInterval(id);
   }, [on, src]);
   return <span className="autoVal" ref={ref} />;
+}
+
+/** iPhone, iPad (also when it reports itself as a Mac) and Android devices. */
+function isHandheld() {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }

@@ -52,7 +52,9 @@ self.onmessage = async (ev) => {
         T.env.allowLocalModels = false;
         T.env.backends.onnx.wasm.wasmPaths = m.wasm; // self-hosted ONNX Runtime
         // the page is cross-origin isolated (COOP + COEP), so ONNX Runtime may use several threads
-        T.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
+        // phones get at most 2 threads: each thread holds its own copy of the model's working memory
+        const handheld = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+        T.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(handheld ? 2 : 4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
       }
       if (m.tier === "best" && !(await hasWebGPU())) {
         self.postMessage({ type: "unavailable" });
