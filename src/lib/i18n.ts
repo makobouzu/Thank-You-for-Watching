@@ -37,9 +37,9 @@ const en = {
   took: (s: string) => `${s} s`,
   aboutTitle: "About the work",
   statement: [
-    "Speech recognition and machine translation are trained on enormous amounts of audio and text, much of it gathered from video subtitles. They do not simply write down what they hear; they write what they have learned to expect. Given only silence, Whisper, one of the most widely used models, fills it with words: “Thank you for watching.” “Please subscribe.” “(music)”.",
-    "Thank You for Watching lets the machine listen to nothing but the silence and the sound of the room, writes down what it hears, and translates it. Phrases that were never spoken, mishearings, meanings that drift in translation: what appears on the screen is the residue of the platforms the models learned from, and the habits and errors of machine listening.",
-    "These systems now write captions, medical notes and court transcripts. When the world is quiet, what are they adding to it?",
+    "Automatic speech recognition (ASR) and machine translation models learn from vast pairings of audio and text, much of it derived from the subtitles of video platforms. Rather than describing the input as it is, they output the sequence most plausible under their training data. Fed silence, Whisper, one of the most widely used models, is known to produce utterances that never occurred: “Thank you for watching.” “Please subscribe.”",
+    "This work feeds the model nothing but silence and the ambient sound of the room, and keeps presenting its transcription and translation. Stock phrases appearing where no one speaks, ambient sounds misheard as words, meanings that drift in translation: what surfaces on the screen is not the sound of the room but the traces of the platforms inscribed in the training data, the habits and errors of machine recognition and translation themselves.",
+    "Such systems are already used to generate captions, medical records and meeting minutes. When the input is “nothing”, what are they adding to the world?",
   ],
   credits:
     "Speech model: Whisper base on the GPU where WebGPU is available, Whisper tiny otherwise (OpenAI, MIT License). English translations of Japanese captions: opus-mt-ja-en (Helsinki-NLP, CC BY 4.0), about 100 MB, loaded on first use. All via Transformers.js (Hugging Face) and ONNX Runtime, in your browser; no audio or text is sent anywhere.",
@@ -79,9 +79,9 @@ const ja: Dict = {
   took: (s) => `${s} 秒`,
   aboutTitle: "作品について",
   statement: [
-    "音声認識や機械翻訳は、膨大な音声と文字の組から学習して作られている。その多くは動画の字幕から集められたものだ。それらは聞こえたものをそのまま書くのではなく、学習してきた「ありそうな言葉」を書く。最も広く使われているモデルのひとつWhisperは、静けさだけを聞かせると、それを言葉で埋める。「ご視聴ありがとうございました」「チャンネル登録お願いします」「(音楽)」。",
-    "本作品は、機械に静けさと部屋の音だけを聞かせ、聞こえたものを書き起こし、翻訳する。誰も話していない言葉、聞き違い、訳すたびにずれていく意味。画面に現れるのは、モデルが学んだプラットフォームの残響であり、AIによる認識と翻訳の癖や誤差である。",
-    "こうしたシステムは今、字幕や医療記録、裁判の記録を書いている。世界が静かなとき、それは世界に何を書き足しているのだろうか。",
+    "自動音声認識(ASR)や機械翻訳のモデルは、大量の音声とテキストの対応関係から学習される。その学習データの多くは動画プラットフォームの字幕に由来しており、モデルは入力をそのまま記述するのではなく、学習データ上でもっともらしい系列を出力する。広く用いられているWhisperに無音を入力すると、「ご視聴ありがとうございました」「チャンネル登録お願いします」といった、存在しない発話が生成されることが知られている。",
+    "本作品は、無音と室内の環境音のみをモデルに入力し、その書き起こしと翻訳を提示し続ける。発話のない区間に現れる定型句、環境音の聞き違い、翻訳の過程で生じる意味のずれ。画面上に現れるのは室内の音ではなく、学習データに刻まれたプラットフォームの痕跡であり、AIによる認識と翻訳の癖や誤差そのものである。",
+    "こうしたシステムはすでに、字幕生成や医療記録、議事録の作成に用いられている。入力が「何もない」とき、それらは世界に何を書き足しているのだろうか。",
   ],
   credits:
     "音声モデル:WebGPU対応端末では Whisper base(GPU)、それ以外は Whisper tiny(OpenAI、MIT License)。日本語字幕の英訳:opus-mt-ja-en(Helsinki-NLP、CC BY 4.0、約100MB、初回使用時に読み込み)。いずれも Transformers.js(Hugging Face)と ONNX Runtime でブラウザ内で動作し、音声も文字もどこにも送信しません。",
