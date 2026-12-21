@@ -96,7 +96,7 @@ yarn test
 | `DAILY_LISTEN_SECONDS` | 任意 | 1日に聞き取る秒数の上限の既定値(全員合計)。既定 3600。`/admin` で変えた値が優先されます |
 | `AI_GATEWAY_API_KEY` | 任意 | OIDC を使わない場合の AI Gateway キー |
 | `ASR_MODEL` / `MT_MODEL` | 任意 | 既定 `openai/whisper-1` / `google/gemini-3-flash` |
-| `FIREBASE_SERVICE_ACCOUNT` | 推奨 | サービスアカウントJSON。上限のカウンタを全サーバーで共有します(Out of Distribution と同じものを使えます) |
+| `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` | 推奨 | Firebase のサービスアカウント鍵(JSON)の `project_id` / `client_email` / `private_key`。上限のカウンタと履歴を全サーバーで共有します(Out of Distribution と同じ値でよい)。代わりに鍵JSON全体を `FIREBASE_SERVICE_ACCOUNT` に入れても動きます |
 | `NEXT_PUBLIC_SITE_URL` | 任意 | OGP用の絶対URL |
 | `EMBED_ALLOWED_ORIGINS` | 任意 | iframe 埋め込みを許可するオリジン(スペース区切り)。埋め込む側の `<iframe>` にも `allow="microphone; screen-wake-lock"` が必要です |
 
@@ -110,7 +110,7 @@ yarn test
 
 - [ ] Vercel の環境変数に `ADMIN_PASSWORD` を設定し、再デプロイ後に `/admin` を開く
 - [ ] Vercel の AI Gateway にクレジットがあることを確認する(Out of Distribution と同じチーム)
-- [ ] 上限を全サーバーで正確に数えるため、Vercel の環境変数に `FIREBASE_SERVICE_ACCOUNT` を設定する(任意。未設定でも動きます)
+- [ ] 上限と履歴を正確に残すため、Vercel の環境変数に `FIREBASE_PROJECT_ID` / `FIREBASE_CLIENT_EMAIL` / `FIREBASE_PRIVATE_KEY` を設定する(OOD と同じ値。任意、未設定でも動きます)
 - [ ] 必要なら AI Gateway の予算(Budgets)でも上限をかける
 - [ ] スマホ実機(iPhone Safari / Android Chrome)で、マイクの許可と読み込み時間を確認する
 - [ ] ドメインを決めたら Vercel で設定する

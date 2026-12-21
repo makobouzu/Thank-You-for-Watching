@@ -53,7 +53,7 @@ const T = {
     save: "Save",
     saved: "Saved.",
     notSaved: "Could not save.",
-    noDb: "Firestore is not set (FIREBASE_SERVICE_ACCOUNT), so counts are per server and reset on deploy, and the limit cannot be changed here. Use DAILY_LISTEN_SECONDS instead.",
+    noDb: "Firestore is not set (FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY), so counts are per server and reset on deploy, and the limit cannot be changed here. Use DAILY_LISTEN_SECONDS instead.",
     costNote: (asr: string, mt: string) =>
       `Estimates at list price: ${asr} $0.0001 per second, ${mt} about $0.0004 per caption. The credit above is the real figure (shared with other projects on this team).`,
     rate: (r: number, src: string) => `Yen at ¥${r.toFixed(1)} per $1 (${src === "fixed" ? "fixed rate" : src}).`,
@@ -92,7 +92,7 @@ const T = {
     save: "保存",
     saved: "保存しました。",
     notSaved: "保存できませんでした。",
-    noDb: "Firestore が未設定(FIREBASE_SERVICE_ACCOUNT)のため、数値はサーバーごとの概算で、デプロイでリセットされます。上限もここでは変更できません(環境変数 DAILY_LISTEN_SECONDS で設定してください)。",
+    noDb: "Firestore が未設定(FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY)のため、数値はサーバーごとの概算で、デプロイでリセットされます。上限もここでは変更できません(環境変数 DAILY_LISTEN_SECONDS で設定してください)。",
     costNote: (asr: string, mt: string) =>
       `費用は公開価格による目安です(${asr} 1秒 $0.0001、${mt} 1行 約$0.0004)。実際の金額は上のクレジットで確認できます(同じチームの他の作品と共通)。`,
     rate: (r: number, src: string) => `円換算:1ドル=${r.toFixed(1)}円(${src === "fixed" ? "固定レート" : src})`,
