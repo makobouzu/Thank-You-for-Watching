@@ -92,7 +92,8 @@ yarn test
 
 | 変数 | 必須 | 内容 |
 |---|---|---|
-| `DAILY_LISTEN_SECONDS` | 任意 | 1日に聞き取る秒数の上限(全員合計)。既定 3600 |
+| `ADMIN_PASSWORD` | 任意 | `/admin`(クレジット・使用時間・費用・上限の変更)のパスワード。未設定なら管理画面は存在しない扱い(404) |
+| `DAILY_LISTEN_SECONDS` | 任意 | 1日に聞き取る秒数の上限の既定値(全員合計)。既定 3600。`/admin` で変えた値が優先されます |
 | `AI_GATEWAY_API_KEY` | 任意 | OIDC を使わない場合の AI Gateway キー |
 | `ASR_MODEL` / `MT_MODEL` | 任意 | 既定 `openai/whisper-1` / `google/gemini-3-flash` |
 | `FIREBASE_SERVICE_ACCOUNT` | 推奨 | サービスアカウントJSON。上限のカウンタを全サーバーで共有します(Out of Distribution と同じものを使えます) |
@@ -107,6 +108,7 @@ yarn test
 
 ### TODO(手動作業)
 
+- [ ] Vercel の環境変数に `ADMIN_PASSWORD` を設定し、再デプロイ後に `/admin` を開く
 - [ ] Vercel の AI Gateway にクレジットがあることを確認する(Out of Distribution と同じチーム)
 - [ ] 上限を全サーバーで正確に数えるため、Vercel の環境変数に `FIREBASE_SERVICE_ACCOUNT` を設定する(任意。未設定でも動きます)
 - [ ] 必要なら AI Gateway の予算(Budgets)でも上限をかける

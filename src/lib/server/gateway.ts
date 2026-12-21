@@ -11,6 +11,18 @@ function key(oidc: string | null) {
   return k;
 }
 
+/** The team's AI Gateway credit: remaining balance and lifetime spend, in USD (null if it cannot be read). */
+export async function credits(oidc: string | null): Promise<{ balance: number; used: number } | null> {
+  try {
+    const res = await fetch(`${BASE}/v1/credits`, { headers: { Authorization: `Bearer ${key(oidc)}` }, signal: AbortSignal.timeout(8000), cache: "no-store" });
+    if (!res.ok) return null;
+    const j = (await res.json()) as { balance?: string; total_used?: string };
+    return { balance: Number(j.balance ?? NaN), used: Number(j.total_used ?? NaN) };
+  } catch {
+    return null;
+  }
+}
+
 /** One chunk of WAV audio → text. The audio is not stored anywhere. */
 export async function transcribe(wavB64: string, lang: "ja" | "en", oidc: string | null) {
   const res = await fetch(`${BASE}/v4/ai/transcription-model`, {

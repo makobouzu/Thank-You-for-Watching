@@ -1,4 +1,4 @@
-import { dbEnabled, increment } from "./firestore";
+import { dbEnabled, get, increment } from "./firestore";
 
 /** Requests must come from this site's own pages (blocks other sites from spending the listening budget). */
 export function sameOrigin(req: Request) {
@@ -35,29 +35,76 @@ export const json = (data: unknown, status = 200) =>
 
 // ---- daily listening budget ------------------------------------------------------------------------
 // Seconds of sound sent to the speech model per day (Japan time), all visitors together.
-// DAILY_LISTEN_SECONDS (env) sets it; default 3600 = one hour a day.
+// Set on /admin (stored in Firestore: tyfw_settings/limits); DAILY_LISTEN_SECONDS (env) is the default, else 3600.
 // With Firestore configured (FIREBASE_SERVICE_ACCOUNT) the count is shared by every server instance;
 // without it each instance counts on its own, which is only a rough guard.
-export const DAILY_SECONDS = parseInt(String(process.env.DAILY_LISTEN_SECONDS ?? "").replace(/\D/g, ""), 10) || 3600;
-const today = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10).replace(/-/g, "");
-let localDay = "";
-let localSeconds = 0;
+export const DEFAULT_SECONDS = parseInt(String(process.env.DAILY_LISTEN_SECONDS ?? "").replace(/\D/g, ""), 10) || 3600;
+/** list prices for the admin page's estimates */
+export const ASR_USD_PER_S = 0.0001;
+export const MT_USD = 0.0004;
+
+const jstNow = () => new Date(Date.now() + 9 * 3600_000);
+export const today = () => jstNow().toISOString().slice(0, 10).replace(/-/g, "");
+export const thisMonth = () => jstNow().toISOString().slice(0, 7).replace("-", "");
+
+let limitCache: { at: number; seconds: number } | null = null;
+export async function dailyLimit(fresh = false): Promise<number> {
+  if (!dbEnabled()) return DEFAULT_SECONDS;
+  if (!fresh && limitCache && Date.now() - limitCache.at < 60_000) return limitCache.seconds;
+  let seconds = DEFAULT_SECONDS;
+  try {
+    const d = await get("tyfw_settings", "limits");
+    if (d && Number.isFinite(Number(d.seconds))) seconds = Math.max(0, Math.round(Number(d.seconds)));
+  } catch (e) {
+    console.error("limits", e);
+  }
+  limitCache = { at: Date.now(), seconds };
+  return seconds;
+}
+export const forgetLimit = () => (limitCache = null);
+
+// counts kept in this server's memory when there is no Firestore
+export const local = { day: "", seconds: 0, chunks: 0, mt: 0 };
+function localDay() {
+  const d = today();
+  if (local.day !== d) Object.assign(local, { day: d, seconds: 0, chunks: 0, mt: 0 });
+}
 
 /** Adds `seconds` to today's total; false when the day's budget is spent. */
 export async function spendSeconds(seconds: number): Promise<boolean> {
-  const day = today();
+  const limit = await dailyLimit();
   if (dbEnabled()) {
     try {
-      const total = await increment("tyfw_counters", `day-${day}`, "seconds", seconds);
-      return total <= DAILY_SECONDS;
+      const [total] = await Promise.all([
+        increment("tyfw_counters", `day-${today()}`, "seconds", seconds),
+        increment("tyfw_counters", `day-${today()}`, "chunks", 1),
+        increment("tyfw_counters", `month-${thisMonth()}`, "seconds", seconds),
+        increment("tyfw_counters", `month-${thisMonth()}`, "chunks", 1),
+      ]);
+      return total <= limit;
     } catch (e) {
       console.error("listen counter", e);
     }
   }
-  if (day !== localDay) {
-    localDay = day;
-    localSeconds = 0;
+  localDay();
+  local.seconds += seconds;
+  local.chunks += 1;
+  return local.seconds <= limit;
+}
+
+/** One caption translated (for the cost estimate). */
+export async function countTranslation() {
+  if (dbEnabled()) {
+    try {
+      await Promise.all([
+        increment("tyfw_counters", `day-${today()}`, "mt", 1),
+        increment("tyfw_counters", `month-${thisMonth()}`, "mt", 1),
+      ]);
+      return;
+    } catch (e) {
+      console.error("mt counter", e);
+    }
   }
-  localSeconds += seconds;
-  return localSeconds <= DAILY_SECONDS;
+  localDay();
+  local.mt += 1;
 }

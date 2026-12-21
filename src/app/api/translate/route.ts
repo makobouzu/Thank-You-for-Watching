@@ -1,4 +1,4 @@
-import { clientIp, json, rateLimited, sameOrigin } from "@/lib/server/guard";
+import { clientIp, countTranslation, json, rateLimited, sameOrigin } from "@/lib/server/guard";
 import { GatewayError, translate } from "@/lib/server/gateway";
 
 export const runtime = "nodejs";
@@ -15,7 +15,9 @@ export async function POST(req: Request) {
   } catch {}
   if (!text) return json({ error: "bad_request" }, 400);
   try {
-    return json({ text: await translate(text, to, req.headers.get("x-vercel-oidc-token")) });
+    const out = await translate(text, to, req.headers.get("x-vercel-oidc-token"));
+    await countTranslation();
+    return json({ text: out });
   } catch (e) {
     return json({ error: e instanceof GatewayError ? e.message : "upstream" }, 502);
   }
