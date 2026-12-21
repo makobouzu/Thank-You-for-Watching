@@ -58,6 +58,9 @@ export default function App() {
   const mt = useRef<Translator | null>(null);
   const [modelName, setModelName] = useState("whisper");
   const uiLangRef = useRef(lang);
+  const tRef = useRef(t);
+  tRef.current = t;
+  const stopRef = useRef<() => void>(() => {});
   uiLangRef.current = lang;
   const asrLangRef = useRef(asrLang);
   asrLangRef.current = asrLang;
@@ -101,15 +104,22 @@ export default function App() {
           id = (xs[xs.length - 1]?.id ?? 0) + 1;
           return [...xs, { id, start, end, raw: text, c, gloss: g, db, lang: l }].slice(-500);
         });
-        // Japanese caption, English reader, and no fixed gloss: translate it in the background
-        if (!g && l === "japanese" && uiLangRef.current === "en") {
+        // heard in one language, read in the other: translate it in the background
+        const to = l === "japanese" && uiLangRef.current === "en" ? "en" : l === "english" && uiLangRef.current === "ja" ? "ja" : null;
+        if (!g && to) {
           mt.current ??= new Translator();
-          mt.current.translate(c.text).then((en) => {
-            if (en) setCaps((xs) => xs.map((x) => (x.id === id ? { ...x, gloss: en } : x)));
+          mt.current.translate(c.text, to).then((tr) => {
+            if (tr) setCaps((xs) => xs.map((x) => (x.id === id ? { ...x, gloss: tr } : x)));
           });
         }
       })
-      .catch(() => {})
+      .catch((e: Error) => {
+        // today's listening time is used up: stop and say so
+        if (e.message === "closed_today") {
+          stopRef.current();
+          setErr(tRef.current.closedToday);
+        }
+      })
       .finally(() => setBusy(false));
   }, []);
 
@@ -122,30 +132,7 @@ export default function App() {
     wake.current?.release().catch(() => {});
     wake.current = null;
   }, []);
-
-  // Start at once with the small model, then move to the larger GPU model in the background where WebGPU exists.
-  const better = useRef<Asr | null>(null);
-  const upgrade = useCallback(() => {
-    if (better.current) return;
-    // Phones and tablets stay on the small model: two Whisper models at once can exceed the browser's memory
-    // there, and iOS then reloads the page.
-    if (isHandheld()) return;
-    const b = new Asr(() => {});
-    better.current = b;
-    b.load("best")
-      .then((ok) => {
-        if (!ok) return b.dispose();
-        const swap = () => {
-          const old = asr.current;
-          if (old && old.busy) return void setTimeout(swap, 200); // let the running chunk finish
-          asr.current = b;
-          old?.dispose();
-          if (b.info) setModelName(`${b.info.model} · GPU`);
-        };
-        swap();
-      })
-      .catch(() => b.dispose());
-  }, []);
+  stopRef.current = stopListening;
 
   const begin = useCallback(async () => {
     setErr(null);
@@ -168,7 +155,6 @@ export default function App() {
         .then(() => {
           setModelReady(true);
           if (a.info) setModelName(a.info.model);
-          upgrade();
         })
         .catch(() => {
           stopListening();
@@ -241,7 +227,6 @@ export default function App() {
     return () => {
       stopListening();
       asr.current?.dispose();
-      if (better.current !== asr.current) better.current?.dispose();
       mt.current?.dispose();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -597,9 +582,3 @@ function AutoGain({ src, on }: { src: React.RefObject<Listener | null>; on: bool
   return <span className="autoVal" ref={ref} />;
 }
 
-/** iPhone, iPad (also when it reports itself as a Mac) and Android devices. */
-function isHandheld() {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent;
-  return /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-}

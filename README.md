@@ -6,7 +6,7 @@
 
 - 英語がデフォルトで、右上のボタンで日本語に切り替えられます。認識する言語(JA / EN)は画面下で別に選べます
 - スマホ1画面で完結します(書き起こしの一覧だけが中でスクロールします)
-- **音声認識はすべてブラウザ内で動きます。音声も文字もどこにも送信しません。** 外部から取得するのは、Hugging Face のモデルファイル(初回のみ約40MB、以後は端末にキャッシュ)だけです
+- **音声認識は OpenAI の Whisper(`openai/whisper-1`、ホスト版の large-v2)を Vercel AI Gateway 経由で使います。** マイクの音は3秒ごとに自サイトのサーバーへ送られ、書き起こし後に破棄されます。録音・保存はしません
 
 ## 体験
 
@@ -40,30 +40,33 @@
 | 50 Hz ハム | お疲れ様でした。 | [BLANK_AUDIO] | [silence] |
 | 合成の街の雑音 | (音楽) / ループ | (gun shots) | [Bell ringing] / (clock ticking) |
 
-すぐ体験できるよう、まず一番軽い **whisper-tiny**(約40MB)を CPU で動かして聞き始めます。WebGPU が使える端末(iOS 26以降の Safari、最近の Chrome など)では、その間に **whisper-base** を裏で読み込み、準備ができたら GPU で動く base に切り替えます。どちらも無音から幻聴を出します。
+上の検証はブラウザ内の小さいモデル(tiny / base / small)で行ったものです。現在は精度を上げるため、ホスト版の **whisper-1** を使っています。大きいモデルでも、無音や環境音から字幕の名残を書き起こす性質は残ります。
 
-英語表示で日本語字幕を読むときは、ブラウザ内の翻訳モデル **opus-mt-ja-en**(Helsinki-NLP、CC BY 4.0、約100MB、初回のみ)で英訳を添えます。定番の幻聴フレーズは固定訳を使います。
+聞いた言語と表示言語が違うときは、**Gemini 3 Flash**(Google、AI Gateway 経由)で字幕の訳を添えます。定番の幻聴フレーズは固定訳を使います。
+
+### 利用量の上限
+
+使いすぎを防ぐため、全訪問者合計で **1日1時間(3600秒、日本時間で日付が変わるとリセット)** まで聞き取ります。上限に達すると「今日の分の聞き取り時間が終わりました」と表示して止まります。費用の目安は whisper-1 が 1時間あたり約 $0.36、翻訳は1行あたり $0.001 未満です。
 
 ## 技術構成
 
 - Next.js 16(App Router)/ React 19 / TypeScript
-- 音声認識:[Transformers.js](https://github.com/huggingface/transformers.js) 3.8.1 + ONNX Runtime Web(wasm)。モデルは WebGPU 時 `onnx-community/whisper-base`(encoder fp32 / decoder q4)、それ以外 `onnx-community/whisper-tiny`(q8)。区切りは3秒ごと。英訳は `Xenova/opus-mt-ja-en`(q8、別ワーカー)
-  - `scripts/vendor.mjs` が、ビルド前に `node_modules` から transformers.js のブラウザ版と ONNX Runtime の wasm を `public/vendor/<version>/` にコピーします。コードは CDN から読まず、すべて自前のドメインから配信します
-  - 認識は Web Worker(`public/asr-worker.js`)で行い、画面は固まりません。処理が追いつかないときは古い区間を捨てるので、遅い端末でも溜まりません
-  - ページを cross-origin isolated(COOP `same-origin` + COEP `require-corp`)にしているので、ONNX Runtime が最大4スレッドで動きます
+- 音声認識:`/api/transcribe`(Node.js の Route Handler)が 16 kHz モノラル WAV を受け取り、AI Gateway の文字起こしAPI(`openai/whisper-1`)に渡します。1度に1件だけ送り、処理中に届いた区間は捨てるので溜まりません
+- 翻訳:`/api/translate` が AI Gateway の Chat Completions(`google/gemini-3-flash`)で訳します
+- 上限:`src/lib/server/guard.ts`。Firestore を設定すると全サーバーで共有のカウンタ(`tyfw_counters/day-YYYYMMDD`)、未設定ならサーバーごとの概算になります
 - 音声入力:AudioWorklet(`public/capture-worklet.js`)で取り込み、16 kHz に変換します
 - 映像:何も再生されていない黒い画面に、字幕だけが出ます
 
 ```
 public/
-  asr-worker.js        Whisper を動かす Web Worker
   capture-worklet.js   マイクの取り込み
-  vendor/<version>/    ビルド時にコピー(Git管理外)
-scripts/vendor.mjs     transformers.js と ONNX Runtime をコピー
 src/
   app/                 layout / page / globals.css / OGP画像・アイコン
+  app/api/transcribe   Whisper への中継(上限・レート制限つき)
+  app/api/translate    字幕の翻訳
+  lib/server/          AI Gateway・上限・Firestore(REST)
   components/App.tsx   画面全体
-  lib/asr.ts           Worker とのやり取り
+  lib/asr.ts           音声を WAV にして送る
   lib/audio.ts         マイク・感度・レベル計測・リサンプリング
   lib/text.ts          ループの整理・英訳
   lib/i18n.ts          英語・日本語のテキスト
@@ -75,8 +78,9 @@ tests/                 テキスト処理のユニットテスト
 ```bash
 node -v            # 22.x
 corepack enable
-yarn install       # 初回に yarn.lock が生成されるのでコミットしてください
-yarn dev           # http://localhost:3000(predev で vendor がコピーされます)
+yarn install
+vercel env pull    # AI_GATEWAY_API_KEY か OIDC トークンを取得
+yarn dev           # http://localhost:3000
 yarn test
 ```
 
@@ -84,22 +88,28 @@ yarn test
 
 ## デプロイ(Vercel)
 
-`main` にプッシュすると自動でビルド・公開されます。公開URLは https://thank-you-for-watching-jp.vercel.app です。必須の環境変数はありません。
+`main` にプッシュすると自動でビルド・公開されます。公開URLは https://thank-you-for-watching-jp.vercel.app です。Vercel 上では OIDC で AI Gateway に接続するので、APIキーは必須ではありません。
 
 | 変数 | 必須 | 内容 |
 |---|---|---|
+| `DAILY_LISTEN_SECONDS` | 任意 | 1日に聞き取る秒数の上限(全員合計)。既定 3600 |
+| `AI_GATEWAY_API_KEY` | 任意 | OIDC を使わない場合の AI Gateway キー |
+| `ASR_MODEL` / `MT_MODEL` | 任意 | 既定 `openai/whisper-1` / `google/gemini-3-flash` |
+| `FIREBASE_SERVICE_ACCOUNT` | 推奨 | サービスアカウントJSON。上限のカウンタを全サーバーで共有します(Out of Distribution と同じものを使えます) |
 | `NEXT_PUBLIC_SITE_URL` | 任意 | OGP用の絶対URL |
 | `EMBED_ALLOWED_ORIGINS` | 任意 | iframe 埋め込みを許可するオリジン(スペース区切り)。埋め込む側の `<iframe>` にも `allow="microphone; screen-wake-lock"` が必要です |
 
 ## セキュリティ・プライバシー
 
-- サーバー処理・DB はありません。音声と書き起こしは端末のメモリ内だけにあり、ページを閉じると消えます
-- CSP:`default-src 'self'`。スクリプトは自ドメインのみ(wasm の実行に `'wasm-unsafe-eval'`)、通信先は自ドメインと Hugging Face(モデルの取得)のみです。ほかに `X-Content-Type-Options`、`Referrer-Policy`、`Permissions-Policy`(マイクは自ドメインのみ、カメラ・位置情報は無効)、`COOP` を設定しています
-- モデルは Hugging Face から取得します。完全に自前にしたい場合は、モデルファイルを Vercel Blob などに置いて `asr-worker.js` の `env.remoteHost` を変えてください
+- 音声は3秒ごとに自サーバー経由で AI Gateway(OpenAI)に送られ、書き起こし後に破棄されます。サーバー側で音声も文字も保存しません(Firestore に置くのは日ごとの秒数だけです)。AI Gateway を通るデータの扱いは Vercel と各プロバイダの規約に従います
+- API は同一オリジンからのリクエストだけ受け付け、IPごとのレート制限、1件あたりのサイズ上限(約12秒分)、1日の総量上限があります
+- CSP:`default-src 'self'`、通信先は自ドメインのみ。ほかに `X-Content-Type-Options`、`Referrer-Policy`、`Permissions-Policy`(マイクは自ドメインのみ、カメラ・位置情報は無効)、`COOP` を設定しています
 
 ### TODO(手動作業)
 
-- [ ] `yarn install` を一度実行し、生成された `yarn.lock` をコミットする
+- [ ] Vercel の AI Gateway にクレジットがあることを確認する(Out of Distribution と同じチーム)
+- [ ] 上限を全サーバーで正確に数えるため、Vercel の環境変数に `FIREBASE_SERVICE_ACCOUNT` を設定する(任意。未設定でも動きます)
+- [ ] 必要なら AI Gateway の予算(Budgets)でも上限をかける
 - [ ] スマホ実機(iPhone Safari / Android Chrome)で、マイクの許可と読み込み時間を確認する
 - [ ] ドメインを決めたら Vercel で設定する
 - [ ] 展示で使う場合は、`/?autostart=1` をキオスク端末で開き、数時間動かし続けて安定性を確認する
@@ -108,8 +118,8 @@ yarn test
 
 - 幻聴アーカイブ:書き起こされた言葉だけ(音声なし)を、場所と時刻付きで匿名で集めて地図にする(Firebase、App Check、レート制限)
 - 展示版:誰もいない展示室のマイクで聞き続け、壁に字幕を投影する
-- モデル比較:tiny / base / small を切り替えて、モデルの大きさで「聞こえるもの」がどう変わるかを見せる
+- モデル比較:whisper-1 / gpt-transcribe などを切り替えて、モデルの大きさで「聞こえるもの」がどう変わるかを見せる
 
 ---
 
-Concept & development: [makobouzu (Makoto Amano)](https://www.mako-bouzu.com) · Speech model: Whisper (OpenAI, MIT License) via Transformers.js
+Concept & development: [makobouzu (Makoto Amano)](https://www.mako-bouzu.com) · Speech recognition: Whisper (OpenAI) · Translation: Gemini 3 Flash (Google) · via Vercel AI Gateway
