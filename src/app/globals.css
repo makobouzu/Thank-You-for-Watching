@@ -202,3 +202,4 @@ a.primary { display: flex; align-items: center; justify-content: center; text-de
 .adminEngine button:disabled:not(.on) { opacity: 0.4; }
 .adminEngine b { font-weight: 600; font-size: 15px; line-height: 20px; }
 .adminEngine span { font-size: 12px; line-height: 16px; opacity: 0.8; }
+.loadNote { margin: 8px 0 0; font-size: 13px; line-height: 20px; color: var(--muted); }

@@ -146,31 +146,6 @@ export default function App() {
   }, []);
   stopRef.current = stopListening;
 
-  // Start at once with the small model, then move to the larger GPU model in the background where WebGPU exists.
-  // (Only for the in-browser engine; the hosted one has nothing to download.)
-  const better = useRef<Asr | null>(null);
-  const upgrade = useCallback(() => {
-    if (better.current || engineRef.current !== "local") return;
-    // Phones and tablets stay on the small model: two Whisper models at once can exceed the browser's memory
-    // there, and iOS then reloads the page.
-    if (isHandheld()) return;
-    const b = makeAsr("local", () => {});
-    better.current = b;
-    b.load("best")
-      .then((ok) => {
-        if (!ok) return b.dispose();
-        const swap = () => {
-          const old = asr.current;
-          if (old && old.busy) return void setTimeout(swap, 200); // let the running chunk finish
-          asr.current = b;
-          old?.dispose();
-          if (b.info) setModelName(`${b.info.model} · GPU`);
-        };
-        swap();
-      })
-      .catch(() => b.dispose());
-  }, []);
-
   const begin = useCallback(async () => {
     setErr(null);
     // the microphone first, while we are still inside the tap (iOS only starts audio from a gesture)
@@ -194,7 +169,6 @@ export default function App() {
         .then(() => {
           setModelReady(true);
           if (a.info) setModelName(a.info.model);
-          upgrade();
         })
         .catch(() => {
           stopListening();
@@ -267,7 +241,6 @@ export default function App() {
     return () => {
       stopListening();
       asr.current?.dispose();
-      if (better.current !== asr.current) better.current?.dispose();
       mt.current?.dispose();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -457,6 +430,7 @@ export default function App() {
                   <span style={{ transform: `scaleX(${pct / 100})` }} />
                   <b>{pct && pct < 99 ? t.loading(pct) : t.preparing}</b>
                 </div>
+                {pct > 0 && pct < 99 && <p className="loadNote">{t.loadingNote}</p>}
                 <div className="introMeter">
                   <Meter src={lis} on label={t.micOn} />
                 </div>
@@ -623,9 +597,3 @@ function AutoGain({ src, on }: { src: React.RefObject<Listener | null>; on: bool
   return <span className="autoVal" ref={ref} />;
 }
 
-/** iPhone, iPad (also when it reports itself as a Mac) and Android devices. */
-function isHandheld() {
-  if (typeof navigator === "undefined") return false;
-  const ua = navigator.userAgent;
-  return /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-}

@@ -4,30 +4,21 @@
  * Messages out: { type: "progress", file, loaded, total } · { type: "ready", device, model } · { type: "unavailable" }
  *               { type: "text", id, text, ms } · { type: "error", id?, error }
  *
- * tier "fast": whisper-tiny on WebAssembly (40 MB) — starts right away, as in the original version.
- * tier "best": whisper-base on WebGPU, loaded in the background afterwards; "unavailable" if the device has no WebGPU.
+ * Only whisper-tiny (q8: encoder 10 MB + decoder 31 MB, the smallest build), on WebAssembly. Larger models were tried
+ * (base on WebGPU, small) and hallucinate from silence in much the same way, so the extra download is not worth it.
+ * tier "best" answers "unavailable".
  */
 let T = null;
 let asr = null;
 
-const GPU = { model: "onnx-community/whisper-base", device: "webgpu", dtype: { encoder_model: "fp32", decoder_model_merged: "q4" } };
 const CPU = { model: "onnx-community/whisper-tiny", device: "wasm", dtype: "q8" };
 
 const progress = (p) => {
   if (p.status === "progress") self.postMessage({ type: "progress", file: p.file, loaded: p.loaded, total: p.total });
 };
 
-async function hasWebGPU() {
-  try {
-    if (!self.navigator || !navigator.gpu) return false;
-    return !!(await navigator.gpu.requestAdapter());
-  } catch {
-    return false;
-  }
-}
-
 async function loadAsr(tier) {
-  const tries = tier === "best" ? [GPU] : [CPU];
+  const tries = [CPU];
   let last;
   for (const c of tries) {
     try {
@@ -56,7 +47,7 @@ self.onmessage = async (ev) => {
         const handheld = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
         T.env.backends.onnx.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(handheld ? 2 : 4, (navigator.hardwareConcurrency || 2) - 1)) : 1;
       }
-      if (m.tier === "best" && !(await hasWebGPU())) {
+      if (m.tier === "best") {
         self.postMessage({ type: "unavailable" });
         return;
       }

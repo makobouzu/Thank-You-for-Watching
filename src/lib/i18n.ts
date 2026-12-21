@@ -10,10 +10,11 @@ const en = {
   sub: "Leave your device where it is. It writes down everything it hears.",
   startMic: "Listen with your microphone",
   openTab: "Open full screen ↗",
-  notice: "First time only: downloads a 40 MB speech model (Whisper tiny), then cached. On devices with WebGPU a larger model loads quietly in the background. Your audio never leaves this device.",
+  notice: "First time only: downloads a 40 MB speech model (Whisper tiny), then kept on this device. Your audio never leaves this device.",
   noticeCloud: "Sound from your microphone is sent in short pieces to a speech recognition model (OpenAI Whisper) and transcribed. It is not recorded or stored, and is discarded once transcribed. Listening time is limited each day.",
   closedToday: "Today’s listening time has run out. Come back tomorrow.",
-  loading: (pct: number) => `Loading the model… ${pct}%`,
+  loading: (pct: number) => `Downloading the speech model. Please wait… ${pct}%`,
+  loadingNote: "First time only, about 40 MB. Next time it opens from this device.",
   preparing: "Preparing…",
   micDenied: "The microphone is not available. Allow microphone access for this site and try again.",
   failed: "The model could not be loaded on this device.",
@@ -46,7 +47,7 @@ const en = {
     "Such systems are already used to generate captions, medical records and meeting minutes. When the input is “nothing”, what are they adding to the world?",
   ],
   credits:
-    "Speech model: Whisper base on the GPU where WebGPU is available, Whisper tiny otherwise (OpenAI, MIT License). English translations of Japanese captions: opus-mt-ja-en (Helsinki-NLP, CC BY 4.0), about 100 MB, loaded on first use. All via Transformers.js (Hugging Face) and ONNX Runtime, in your browser; no audio or text is sent anywhere.",
+    "Speech model: Whisper tiny (OpenAI, MIT License). English translations of Japanese captions: opus-mt-ja-en (Helsinki-NLP, CC BY 4.0), about 100 MB, loaded on first use. All via Transformers.js (Hugging Face) and ONNX Runtime, in your browser; no audio or text is sent anywhere.",
   creditsCloud:
     "Speech recognition: Whisper (whisper-1, OpenAI). Caption translation: Gemini 3 Flash (Google). Both via Vercel AI Gateway. Audio is sent only to be transcribed and is never stored.",
 };
@@ -58,10 +59,11 @@ const ja: Dict = {
   sub: "デバイスをそのまま置いておいてください。聞こえたものをすべて書き起こします。",
   startMic: "マイクで聞く",
   openTab: "全画面で開く ↗",
-  notice: "初回のみ40MBの音声認識モデル(Whisper tiny)をダウンロードし、以降は端末に保存されます。WebGPU対応端末では、より大きいモデルを裏で読み込んで切り替えます。音声が端末の外に出ることはありません。",
+  notice: "初回のみ約40MBの音声認識モデル(Whisper tiny)をダウンロードし、以降は端末に保存されたものを使います。音声が端末の外に出ることはありません。",
   noticeCloud: "マイクの音は短い区切りごとに音声認識モデル(OpenAI Whisper)へ送られ、書き起こされます。音声は録音・保存されず、書き起こし後に破棄されます。1日に聞ける時間には上限があります。",
   closedToday: "今日の分の聞き取り時間が終わりました。また明日どうぞ。",
-  loading: (pct) => `モデルを読み込み中… ${pct}%`,
+  loading: (pct) => `音声認識モデルをダウンロード中です。少々お待ちください… ${pct}%`,
+  loadingNote: "初回のみ・約40MB。次回からは端末に保存されたものを使います。",
   preparing: "準備中…",
   micDenied: "マイクが使えません。このサイトにマイクの使用を許可して、もう一度お試しください。",
   failed: "この端末ではモデルを読み込めませんでした。",
@@ -94,7 +96,7 @@ const ja: Dict = {
     "こうしたシステムはすでに、字幕生成や医療記録、議事録の作成に用いられている。入力が「何もない」とき、それらは世界に何を書き足しているのだろうか。",
   ],
   credits:
-    "音声モデル:WebGPU対応端末では Whisper base(GPU)、それ以外は Whisper tiny(OpenAI、MIT License)。日本語字幕の英訳:opus-mt-ja-en(Helsinki-NLP、CC BY 4.0、約100MB、初回使用時に読み込み)。いずれも Transformers.js(Hugging Face)と ONNX Runtime でブラウザ内で動作し、音声も文字もどこにも送信しません。",
+    "音声モデル:Whisper tiny(OpenAI、MIT License)。日本語字幕の英訳:opus-mt-ja-en(Helsinki-NLP、CC BY 4.0、約100MB、初回使用時に読み込み)。いずれも Transformers.js(Hugging Face)と ONNX Runtime でブラウザ内で動作し、音声も文字もどこにも送信しません。",
   creditsCloud:
     "音声認識:Whisper(whisper-1、OpenAI)。字幕の翻訳:Gemini 3 Flash(Google)。いずれも Vercel AI Gateway 経由。音声は書き起こしのためにのみ送信され、保存されません。",
 };
