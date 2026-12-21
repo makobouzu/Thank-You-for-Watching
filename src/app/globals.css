@@ -195,3 +195,10 @@ a.primary { display: flex; align-items: center; justify-content: center; text-de
 .adminHistory .hMid { flex: 1; color: var(--muted); }
 .adminHistory table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 20px; }
 .adminHistory th, .adminHistory td { padding: 6px 16px; text-align: left; white-space: nowrap; border-top: 1px solid var(--line); font-weight: 400; }
+.adminEngine { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.adminEngine button { display: grid; gap: 4px; padding: 12px 16px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+.adminEngine button.on { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.adminEngine button:disabled { opacity: 1; }
+.adminEngine button:disabled:not(.on) { opacity: 0.4; }
+.adminEngine b { font-weight: 600; font-size: 15px; line-height: 20px; }
+.adminEngine span { font-size: 12px; line-height: 16px; opacity: 0.8; }

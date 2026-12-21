@@ -1,4 +1,4 @@
-import { clientIp, json, rateLimited, sameOrigin, spendSeconds } from "@/lib/server/guard";
+import { settings, clientIp, json, rateLimited, sameOrigin, spendSeconds } from "@/lib/server/guard";
 import { GatewayError, transcribe } from "@/lib/server/gateway";
 
 export const runtime = "nodejs";
@@ -9,6 +9,8 @@ const MAX_B64 = 400_000; // ~ 12 s of 16 kHz mono 16-bit WAV
 /** POST {audio: base64 WAV (16 kHz mono), lang: "japanese" | "english"} → {text}. Nothing is stored. */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return json({ error: "forbidden" }, 403);
+  // the paid engine is off unless switched on in /admin
+  if ((await settings()).engine !== "cloud") return json({ error: "off" }, 403);
   if (rateLimited(`asr:${clientIp(req)}`, 30, 60_000)) return json({ error: "slow_down" }, 429);
   let audio = "", lang: "ja" | "en" = "ja";
   try {

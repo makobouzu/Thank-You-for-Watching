@@ -1,6 +1,6 @@
 import { dbEnabled, getMany, upsert } from "@/lib/server/firestore";
 import { adminHeaders, checkAdmin } from "@/lib/server/admin";
-import { ASR_USD_PER_S, DEFAULT_SECONDS, MT_USD, dailyLimit, forgetLimit, local, sameOrigin, today } from "@/lib/server/guard";
+import { ASR_USD_PER_S, DEFAULT_ENGINE, DEFAULT_SECONDS, MT_USD, forgetLimit, local, sameOrigin, settings, today } from "@/lib/server/guard";
 import { ASR_MODEL, MT_MODEL, credits } from "@/lib/server/gateway";
 import { usdJpy } from "@/lib/server/fx";
 
@@ -37,8 +37,8 @@ export async function GET(req: Request) {
     return `month-${d.toISOString().slice(0, 7).replace("-", "")}`;
   });
   try {
-    const [limit, credit, fx, days, months] = await Promise.all([
-      dailyLimit(true),
+    const [set, credit, fx, days, months] = await Promise.all([
+      settings(true),
       credits(req.headers.get("x-vercel-oidc-token")),
       usdJpy(),
       db ? getMany("tyfw_counters", dayIds) : Promise.resolve({} as Record<string, Record<string, unknown>>),
@@ -49,8 +49,10 @@ export async function GET(req: Request) {
     const todayRow = db ? row(today(), days[`day-${today()}`]) : { id: today(), seconds: local.day === today() ? local.seconds : 0, chunks: local.day === today() ? local.chunks : 0, mt: local.day === today() ? local.mt : 0 };
     return out({
       db,
-      limit,
+      limit: set.seconds,
       defaultLimit: DEFAULT_SECONDS,
+      engine: set.engine,
+      defaultEngine: DEFAULT_ENGINE,
       today: todayRow,
       total: monthRows.reduce((a, r) => ({ id: "all", seconds: a.seconds + r.seconds, chunks: a.chunks + r.chunks, mt: a.mt + r.mt }), { id: "all", seconds: 0, chunks: 0, mt: 0 }),
       days: dayRows,
@@ -66,21 +68,29 @@ export async function GET(req: Request) {
   }
 }
 
-/** POST {seconds} → sets the daily listening limit (Firestore needed). */
+/** POST {seconds?, engine?} → changes the daily listening limit and/or the engine (Firestore needed). */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return out({ error: "forbidden" }, 403);
   const g = gate(req);
   if (g) return g;
   if (!dbEnabled()) return out({ error: "offline" }, 503);
-  let body: { seconds?: unknown };
+  let body: { seconds?: unknown; engine?: unknown };
   try {
     body = await req.json();
   } catch {
     return out({ error: "bad_request" }, 400);
   }
-  const seconds = Math.round(Number(body.seconds));
-  if (!Number.isFinite(seconds) || seconds < 0 || seconds > 24 * 3600) return out({ error: "bad_request" }, 400);
-  await upsert("tyfw_settings", "limits", { seconds, updatedAt: new Date() });
+  const patch: Record<string, unknown> = { updatedAt: new Date() };
+  if (body.seconds !== undefined) {
+    const seconds = Math.round(Number(body.seconds));
+    if (!Number.isFinite(seconds) || seconds < 0 || seconds > 24 * 3600) return out({ error: "bad_request" }, 400);
+    patch.seconds = seconds;
+  }
+  if (body.engine !== undefined) {
+    if (body.engine !== "local" && body.engine !== "cloud") return out({ error: "bad_request" }, 400);
+    patch.engine = body.engine;
+  }
+  await upsert("tyfw_settings", "limits", patch);
   forgetLimit();
-  return out({ seconds });
+  return out({ ok: true });
 }

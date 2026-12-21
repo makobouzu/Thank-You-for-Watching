@@ -7,6 +7,8 @@ type Data = {
   db: boolean;
   limit: number;
   defaultLimit: number;
+  engine: "local" | "cloud";
+  defaultEngine: "local" | "cloud";
   today: Row;
   total: Row;
   days: Row[];
@@ -46,6 +48,12 @@ const T = {
     remaining: (s: string) => `${s} left today`,
     lines: (n: number) => `${n} captions translated`,
     estCost: "estimated cost",
+    engineHead: "Speech engine",
+    engineLocal: "Free · in the browser",
+    engineLocalNote: "Whisper tiny / base on the visitor's device. No cost, not counted here.",
+    engineCloud: "Paid · whisper-1",
+    engineCloudNote: "OpenAI Whisper via AI Gateway. More accurate; uses the daily limit below.",
+    engineNote: "Takes effect within about a minute; open pages switch when reloaded.",
     limitHead: "Daily listening limit",
     limitNote: (d: string) => `All visitors together. Resets at 00:00 JST. Default ${d}. Set 0 to stop listening.`,
     minutes: "minutes a day",
@@ -85,6 +93,12 @@ const T = {
     remaining: (s: string) => `今日の残り ${s}`,
     lines: (n: number) => `翻訳 ${n} 行`,
     estCost: "費用の目安",
+    engineHead: "音声認識エンジン",
+    engineLocal: "無料 · ブラウザ内",
+    engineLocalNote: "見る人の端末で Whisper tiny / base を動かします。費用はかからず、ここでは集計されません。",
+    engineCloud: "有料 · whisper-1",
+    engineCloudNote: "AI Gateway 経由の OpenAI Whisper。精度が高く、下の1日の上限の対象です。",
+    engineNote: "約1分以内に反映されます。開いている画面は再読み込みで切り替わります。",
     limitHead: "1日の聞き取り時間の上限",
     limitNote: (d: string) => `全訪問者の合計です。日本時間0時にリセットされます。既定は${d}。0 にすると聞き取りを止めます。`,
     minutes: "分 / 日",
@@ -149,6 +163,17 @@ export default function Admin() {
     setMinutes(Math.round(j.limit / 60));
     setKey(k);
   }, []);
+
+  async function setEngine(engine: "local" | "cloud") {
+    setSaved("");
+    const res = await fetch("/api/admin", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-admin-key": key },
+      body: JSON.stringify({ engine }),
+    });
+    setSaved(res.ok ? "ok" : "ng");
+    if (res.ok) load(key);
+  }
 
   async function saveLimit() {
     setSaved("");
@@ -279,6 +304,26 @@ export default function Admin() {
                 {t.estCost} <b>≈ {money(cost(data.total))}</b>
               </p>
             </div>
+          </section>
+
+          <section className="adminLimit">
+            <h2>{t.engineHead}</h2>
+            <div className="adminEngine" role="radiogroup" aria-label={t.engineHead}>
+              {(["local", "cloud"] as const).map((e) => (
+                <button
+                  key={e}
+                  role="radio"
+                  aria-checked={data.engine === e}
+                  className={data.engine === e ? "on" : ""}
+                  disabled={!data.db}
+                  onClick={() => data.engine !== e && setEngine(e)}
+                >
+                  <b>{e === "local" ? t.engineLocal : t.engineCloud}</b>
+                  <span>{e === "local" ? t.engineLocalNote : t.engineCloudNote}</span>
+                </button>
+              ))}
+            </div>
+            <p className="adminNote">{t.engineNote}</p>
           </section>
 
           <section className="adminLimit">

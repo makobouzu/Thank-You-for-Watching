@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DICT, type Lang } from "@/lib/i18n";
-import { Asr, Translator, type AsrLang } from "@/lib/asr";
+import { currentEngine, makeAsr, makeTranslator, type Asr, type AsrLang, type Engine, type Translator } from "@/lib/asr";
 import { CHUNK_S, GAIN_MAX, GAIN_MIN, listen, type Listener } from "@/lib/audio";
 import { clean, clock, gloss, type Clean } from "@/lib/text";
 
@@ -61,10 +61,22 @@ export default function App() {
   const tRef = useRef(t);
   tRef.current = t;
   const stopRef = useRef<() => void>(() => {});
+  // free in-browser Whisper by default; the paid hosted one when switched on in /admin
+  const [engine, setEngine] = useState<Engine>("local");
+  const engineP = useRef<Promise<Engine> | null>(null);
+  const engineRef = useRef<Engine>("local");
   uiLangRef.current = lang;
   const asrLangRef = useRef(asrLang);
   asrLangRef.current = asrLang;
   const wake = useRef<{ release(): Promise<void> } | null>(null);
+
+  // which engine the site runs (asked once, early, so About shows the right notice)
+  useEffect(() => {
+    (engineP.current ??= currentEngine()).then((e) => {
+      engineRef.current = e;
+      setEngine(e);
+    });
+  }, []);
 
   // language of the interface
   useEffect(() => {
@@ -107,7 +119,7 @@ export default function App() {
         // heard in one language, read in the other: translate it in the background
         const to = l === "japanese" && uiLangRef.current === "en" ? "en" : l === "english" && uiLangRef.current === "ja" ? "ja" : null;
         if (!g && to) {
-          mt.current ??= new Translator();
+          mt.current ??= makeTranslator(engineRef.current);
           mt.current.translate(c.text, to).then((tr) => {
             if (tr) setCaps((xs) => xs.map((x) => (x.id === id ? { ...x, gloss: tr } : x)));
           });
@@ -134,6 +146,31 @@ export default function App() {
   }, []);
   stopRef.current = stopListening;
 
+  // Start at once with the small model, then move to the larger GPU model in the background where WebGPU exists.
+  // (Only for the in-browser engine; the hosted one has nothing to download.)
+  const better = useRef<Asr | null>(null);
+  const upgrade = useCallback(() => {
+    if (better.current || engineRef.current !== "local") return;
+    // Phones and tablets stay on the small model: two Whisper models at once can exceed the browser's memory
+    // there, and iOS then reloads the page.
+    if (isHandheld()) return;
+    const b = makeAsr("local", () => {});
+    better.current = b;
+    b.load("best")
+      .then((ok) => {
+        if (!ok) return b.dispose();
+        const swap = () => {
+          const old = asr.current;
+          if (old && old.busy) return void setTimeout(swap, 200); // let the running chunk finish
+          asr.current = b;
+          old?.dispose();
+          if (b.info) setModelName(`${b.info.model} · GPU`);
+        };
+        swap();
+      })
+      .catch(() => b.dispose());
+  }, []);
+
   const begin = useCallback(async () => {
     setErr(null);
     // the microphone first, while we are still inside the tap (iOS only starts audio from a gesture)
@@ -147,7 +184,9 @@ export default function App() {
     }
     // Go live at once; the small model loads while the microphone is already running.
     if (!asr.current) {
-      const a = new Asr(setPct);
+      engineRef.current = await (engineP.current ??= currentEngine());
+      setEngine(engineRef.current);
+      const a = makeAsr(engineRef.current, setPct);
       asr.current = a;
       setPct(0);
       setModelReady(false);
@@ -155,6 +194,7 @@ export default function App() {
         .then(() => {
           setModelReady(true);
           if (a.info) setModelName(a.info.model);
+          upgrade();
         })
         .catch(() => {
           stopListening();
@@ -227,6 +267,7 @@ export default function App() {
     return () => {
       stopListening();
       asr.current?.dispose();
+      if (better.current !== asr.current) better.current?.dispose();
       mt.current?.dispose();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -463,8 +504,8 @@ export default function App() {
                 <span className="nowrap">(Makoto Amano)</span>
               </dd>
             </dl>
-            <p className="credits">{t.notice}</p>
-            <p className="credits">{t.credits}</p>
+            <p className="credits">{engine === "cloud" ? t.noticeCloud : t.notice}</p>
+            <p className="credits">{engine === "cloud" ? t.creditsCloud : t.credits}</p>
           </div>
         </div>
       )}
@@ -582,3 +623,9 @@ function AutoGain({ src, on }: { src: React.RefObject<Listener | null>; on: bool
   return <span className="autoVal" ref={ref} />;
 }
 
+/** iPhone, iPad (also when it reports itself as a Mac) and Android devices. */
+function isHandheld() {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod|Android/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}

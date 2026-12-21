@@ -47,21 +47,28 @@ const jstNow = () => new Date(Date.now() + 9 * 3600_000);
 export const today = () => jstNow().toISOString().slice(0, 10).replace(/-/g, "");
 export const thisMonth = () => jstNow().toISOString().slice(0, 7).replace("-", "");
 
-let limitCache: { at: number; seconds: number } | null = null;
-export async function dailyLimit(fresh = false): Promise<number> {
-  if (!dbEnabled()) return DEFAULT_SECONDS;
-  if (!fresh && limitCache && Date.now() - limitCache.at < 60_000) return limitCache.seconds;
-  let seconds = DEFAULT_SECONDS;
+export type Engine = "local" | "cloud";
+/** "local" (free, in the browser) unless DEFAULT_ENGINE=cloud; /admin overrides it. */
+export const DEFAULT_ENGINE: Engine = (process.env.DEFAULT_ENGINE || "").trim() === "cloud" ? "cloud" : "local";
+
+let cache: { at: number; seconds: number; engine: Engine } | null = null;
+/** the admin settings (tyfw_settings/limits), cached for a minute per server */
+export async function settings(fresh = false): Promise<{ seconds: number; engine: Engine }> {
+  if (!dbEnabled()) return { seconds: DEFAULT_SECONDS, engine: DEFAULT_ENGINE };
+  if (!fresh && cache && Date.now() - cache.at < 60_000) return cache;
+  let seconds = DEFAULT_SECONDS, engine = DEFAULT_ENGINE;
   try {
     const d = await get("tyfw_settings", "limits");
     if (d && Number.isFinite(Number(d.seconds))) seconds = Math.max(0, Math.round(Number(d.seconds)));
+    if (d && (d.engine === "local" || d.engine === "cloud")) engine = d.engine;
   } catch (e) {
-    console.error("limits", e);
+    console.error("settings", e);
   }
-  limitCache = { at: Date.now(), seconds };
-  return seconds;
+  cache = { at: Date.now(), seconds, engine };
+  return cache;
 }
-export const forgetLimit = () => (limitCache = null);
+export const dailyLimit = async (fresh = false) => (await settings(fresh)).seconds;
+export const forgetLimit = () => (cache = null);
 
 // counts kept in this server's memory when there is no Firestore
 export const local = { day: "", seconds: 0, chunks: 0, mt: 0 };
