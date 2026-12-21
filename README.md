@@ -112,4 +112,4 @@ yarn test
 
 ---
 
-Concept & development: [Makoto Amano](https://www.mako-bouzu.com) · Speech model: Whisper (OpenAI, MIT License) via Transformers.js
+Concept & development: [makobouzu (Makoto Amano)](https://www.mako-bouzu.com) · Speech model: Whisper (OpenAI, MIT License) via Transformers.js
