@@ -9,8 +9,8 @@ export const runtime = "nodejs";
 const out = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...adminHeaders } });
 
-function gate(req: Request) {
-  const a = checkAdmin(req);
+async function gate(req: Request) {
+  const a = await checkAdmin(req);
   if (a === "off") return out({ error: "not_found" }, 404);
   if (a === "slow") return out({ error: "slow_down" }, 429);
   if (a === "denied") return out({ error: "denied" }, 401);
@@ -27,7 +27,7 @@ const row = (id: string, d?: Record<string, unknown>): Row => ({
 
 /** GET → credit, today's listening time against the limit, and the last 62 days / 24 months. */
 export async function GET(req: Request) {
-  const g = gate(req);
+  const g = await gate(req);
   if (g) return g;
   const db = dbEnabled();
   const now = new Date(Date.now() + 9 * 3600_000);
@@ -71,7 +71,7 @@ export async function GET(req: Request) {
 /** POST {seconds?, engine?} → changes the daily listening limit and/or the engine (Firestore needed). */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return out({ error: "forbidden" }, 403);
-  const g = gate(req);
+  const g = await gate(req);
   if (g) return g;
   if (!dbEnabled()) return out({ error: "offline" }, 503);
   let body: { seconds?: unknown; engine?: unknown };
